@@ -38,7 +38,7 @@
 <body>
 <div class="wrap">
   <h1>🐢 TamaPoke <small>Fun Pack</small> <small id="fwver"></small></h1>
-  <p class="sub">A tamagotchi with <span id="dexn">hundreds of</span> Pokémon for the Waveshare ESP32-S3-Touch-AMOLED-1.75.
+  <p class="sub">A tamagotchi with <span id="dexn">hundreds of</span> Pokémon for Waveshare ESP32-S3 AMOLED boards.
      Install it from your browser — no Arduino, no drivers.</p>
 
   <p class="unsupported" id="unsupported">
@@ -67,12 +67,15 @@
        new board, or one running something else, has nothing to save. If you have not
        saved on this page, tick the box below first.</p>
     <p><b>Which board?</b>
-       <label><input type="radio" name="board" value="175" checked> Round ball (1.75")</label>
+       <label><input type="radio" name="board" value="175"> Round ball (1.75")</label>
+       <label><input type="radio" name="board" value="216"> Square (2.16", 480 × 480)</label>
        <label><input type="radio" name="board" value="206"> Watch (2.06")</label></p>
-    <p><label><input id="nopetsave" type="checkbox"> I saved my pet (step 3), or this board has no pet to save</label></p>
+    <p id="boardhint" role="status">Choose the display size printed on your board first.</p>
+    <p class="note"><b>Starting fresh?</b> Select <b>Erase device</b> during installation to clear all internal storage, including the box and settings. This cannot be undone. New games on 1.75" and 2.16" use level-based evolution.</p>
+    <p><label><input id="nopetsave" type="checkbox"> I have a backup or do not need the previous save</label></p>
     <p class="note" id="installhint" style="display:none;color:#e8503a"><b>Tick the box first.</b> Updating does not erase the pet; this is only a safety net.</p>
     <esp-web-install-button id="installer" manifest="manifest.json">
-      <button slot="activate">⚡ Install now</button>
+      <button slot="activate" id="installnow" disabled>⚡ Install now</button>
       <span slot="unsupported">Browser not supported (use Chrome/Edge).</span>
       <span slot="not-allowed">Needs HTTPS.</span>
     </esp-web-install-button>
@@ -95,7 +98,7 @@
 
   <h2><span class="num">2</span>Load the sprites onto the microSD</h2>
   <div class="step">
-    <p>Put a microSD into the board (it formats itself). Press <b>Connect board</b>,
+    <p>Insert a FAT32 microSD dedicated to this game. Use an empty card or one with a backup. Press <b>Connect board</b>,
        then a region. Any one of them works on its own — pick Johto or Hoenn if
        that is the game you want — and the others can be added later without
        redoing this one. Kanto is simply the usual place to start.</p>
@@ -199,9 +202,9 @@
 
   <h2>How to play</h2>
   <p>Care for your egg until it hatches, feed it, play, train it and complete them
-     all. Tap the creature to pet it; swipe to open the Pokédex (sideways), the
-     stat card (up) or set the clock (down); the physical PWR button turns the
-     screen off (short press) or everything off (long press).
+     all. Tap the name to find the Pokédex and settings. Swipe right for your
+     party or left for gyms and LAN battles. Choose Host on one device and
+     Join on the other, select your teams and press Fight when ready.
      More in the <a href="https://github.com/botero50/TamaPoke" target="_blank">repository</a>.</p>
   <p class="note">TamaPoke was created by <b>Quique Tortosa</b> —
      <a href="https://github.com/socquique/TamaPoke" target="_blank">socquique/TamaPoke</a>.
@@ -227,12 +230,24 @@ function loadManifestInfo(file) {
   }).catch(() => {});
 }
 loadManifestInfo('manifest.json');
-// The board chooser: the same page installs the round ball or the watch, each from its own manifest.
-for (const r of document.querySelectorAll('input[name="board"]')) r.onchange = () => {
-  const file = r.value === '206' ? 'manifest-206.json' : 'manifest.json';
+// All boards identify as ESP32-S3. Choose by physical display, never by USB ID.
+const boards = document.querySelectorAll('input[name="board"]');
+function selectBoard(r) {
+  const file = r.value === '175' ? 'manifest.json' : 'manifest-' + r.value + '.json';
+  document.getElementById('installnow').disabled = false;
+  document.getElementById('boardhint').textContent = 'Selected: ' + r.parentElement.textContent.trim();
   document.getElementById('installer').setAttribute('manifest', file);
   loadManifestInfo(file);
-};
+}
+for (const r of boards) {
+  r.onchange = () => {
+    // A backup or acknowledgement for one board does not cover the next one.
+    backupDone = false;
+    document.getElementById('nopetsave').checked = false;
+    selectBoard(r);
+  };
+  if (r.checked) selectBoard(r);
+}
 const log = (m) => { const el = document.getElementById('log'); el.style.display='block';
   el.textContent += m + '\n'; el.scrollTop = el.scrollHeight; };
 const supported = 'serial' in navigator;
@@ -441,6 +456,7 @@ document.getElementById('petsave').onclick = () => withPort(async (send, line) =
 // No confirm() box here: a dialog uses up the click, and the browser then refuses to show the
 // port picker ("Must be handling a user gesture"). A tick box keeps the click intact.
 document.getElementById('installer').addEventListener('click', (ev) => {
+  if (document.getElementById('installnow').disabled) { ev.stopPropagation(); ev.preventDefault(); return; }
   if (backupDone || document.getElementById('nopetsave').checked) return;
   ev.stopPropagation();
   ev.preventDefault();

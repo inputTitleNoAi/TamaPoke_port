@@ -23,7 +23,8 @@ python3 genproto.py "$ROOT/TamaPoke.ino"
 # .ino is C++ but g++ will not compile that extension
 { echo '#include "proto.h"'; cat "$ROOT/TamaPoke.ino"; } > sketch.cpp
 
-g++ -std=c++17 -O1 -w \
+source "$HERE/compiler_flags.sh"
+g++ "${sdk_flags[@]}" -std=c++17 -DTP_LINK_CRY -O1 -w \
   -I. -I"$ROOT" \
   -DSPRITE_DIR="\"$ROOT/tools/sdcard/mons\"" \
   $(sdl2-config --cflags) \

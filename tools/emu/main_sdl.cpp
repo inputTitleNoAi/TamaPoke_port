@@ -1,6 +1,7 @@
 // TamaPoke desktop emulator: runs the real sketch, draws the real framebuffer,
 // and feeds mouse clicks in as touch events. Serial commands come from stdin.
 #include "rtcbat.h"
+#include "square216.h"
 #include <SDL.h>   // sdl2-config puts the SDL2 dir on the include path
 #include "Arduino.h"
 #include "Arduino_GFX_Library.h"
@@ -180,7 +181,27 @@ extern uint8_t settingsPage;
 extern bool cardOpen, galleryOpen, clockOpen, kbOpen, menuOpen, partyOpen, partyPick, trainOpen, movePickOpen;
 extern uint8_t cardPage;
 
-#define PANEL 466
+static constexpr int canvasSize = Square216::design;
+static int panelSize = canvasSize;
+
+// Sample at pixel centres. Mouse input follows the exact same pixel mapping.
+static int designCoord(int p) {
+  if (p <= 0) return 0;
+  if (p >= panelSize) return canvasSize - 1;
+  return panelSize == canvasSize ? p : Square216::coord(p);
+}
+
+static uint32_t panelPixel(const uint16_t *fb, int x, int y) {
+  uint16_t c = fb[designCoord(y) * canvasSize + designCoord(x)];
+  uint32_t r = ((c >> 11) & 31) * 255 / 31;
+  uint32_t g = ((c >> 5) & 63) * 255 / 63;
+  uint32_t b = (c & 31) * 255 / 31;
+  int dx = x - 233, dy = y - 233;
+  if (panelSize == canvasSize && dx * dx + dy * dy > 233 * 233) {
+    r /= 4; g /= 4; b /= 4;
+  }
+  return (r << 16) | (g << 8) | b;
+}
 
 // Headless capture, so the layout can be checked without a display. Writes a
 // PPM (no image library needed); convert with `sips -s format png`.
@@ -188,15 +209,10 @@ static void writePPM(const char *path) {
   const uint16_t *fb = gfx->buffer();
   FILE *f = fopen(path, "wb");
   if (!f) { fprintf(stderr, "cannot write %s\n", path); return; }
-  fprintf(f, "P6\n%d %d\n255\n", PANEL, PANEL);
-  for (int i = 0; i < PANEL * PANEL; i++) {
-    uint16_t c = fb[i];
-    int x = i % PANEL, y = i / PANEL, dx = x - 233, dy = y - 233;
-    uint8_t r = ((c >> 11) & 31) * 255 / 31;
-    uint8_t g = ((c >> 5) & 63) * 255 / 63;
-    uint8_t b = (c & 31) * 255 / 31;
-    if (dx * dx + dy * dy > 233 * 233) { r /= 4; g /= 4; b /= 4; }  // off-panel
-    fputc(r, f); fputc(g, f); fputc(b, f);
+  fprintf(f, "P6\n%d %d\n255\n", panelSize, panelSize);
+  for (int i = 0; i < panelSize * panelSize; i++) {
+    uint32_t rgb = panelPixel(fb, i % panelSize, i / panelSize);
+    fputc(rgb >> 16, f); fputc((rgb >> 8) & 255, f); fputc(rgb & 255, f);
   }
   fclose(f);
   printf("wrote %s\n", path);
@@ -265,8 +281,13 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     galleryRegion = 1;
     for (int d = 1; d <= 200; d++) pet.dbgHatchAs(d, false);
   }
+  else if (!strcmp(screen, "classic")) {
+    pet.setGameMode(0);
+    clockOpen = true;
+    settingsPage = 7;
+  }
   else if (!strcmp(screen, "clock"))   clockOpen = true;
-  else if (!strncmp(screen, "clock", 5) && screen[5] >= '0' && screen[5] <= '4') { clockOpen = true; settingsPage = (uint8_t)(screen[5] - '0'); }
+  else if (!strncmp(screen, "clock", 5) && screen[5] >= '0' && screen[5] <= '9') { clockOpen = true; settingsPage = (uint8_t)(screen[5] - '0'); }
   else if (!strcmp(screen, "menu"))    menuOpen = true;
   else if (!strcmp(screen, "train"))   trainOpen = true;
   else if (!strcmp(screen, "moves"))   { cardOpen = true; cardPage = 2; }
@@ -430,7 +451,8 @@ int main(int argc, char **argv) {
   const char *wav = nullptr, *demo = nullptr;
   int shotLvl = 0, shotIv = -1, shotDex = 6;
   for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
+    if (!strcmp(argv[i], "--square480")) panelSize = 480;
+    else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--fast") && i + 1 < argc) emuSetTimeScale(atoi(argv[++i]));
     else if (!strcmp(argv[i], "--save") && i + 1 < argc) save = argv[++i];
     else if (!strcmp(argv[i], "--wav") && i + 1 < argc) wav = argv[++i];
@@ -446,6 +468,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--sprites") && i + 1 < argc) emuSetSpriteDir(argv[++i]);
     else if (!strcmp(argv[i], "--wipe")) { remove(save); }
   }
+  emuSquare480 = panelSize == 480;
+  if (scale < 1 || scale > 16) return 1;
   // Audio preview: no SDL, no board -- just a file you can listen to.
   if (wav) return wavMain(wav, demo);
   if (shot) return shotMode(shot, shotOut, shotLvl, shotIv, shotDex);   // headless: no SDL at all
@@ -455,12 +479,16 @@ int main(int argc, char **argv) {
 
   if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
   SDL_Window *win = SDL_CreateWindow("TamaPoke (emulator)", SDL_WINDOWPOS_CENTERED,
-                                     SDL_WINDOWPOS_CENTERED, PANEL * scale, PANEL * scale,
+                                     SDL_WINDOWPOS_CENTERED, panelSize * scale, panelSize * scale,
                                      SDL_WINDOW_ALLOW_HIGHDPI);
+  if (!win) { fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
   SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+  if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+  if (!ren) { fprintf(stderr, "SDL renderer: %s\n", SDL_GetError()); return 1; }
   SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888,
-                                       SDL_TEXTUREACCESS_STREAMING, PANEL, PANEL);
+                                       SDL_TEXTUREACCESS_STREAMING, panelSize, panelSize);
 
+  if (!tex) { fprintf(stderr, "SDL texture: %s\n", SDL_GetError()); return 1; }
   printf("TamaPoke emulator — click to touch, drag to swipe, hold 3s to release.\n");
   printf("Type serial commands here (STATS, IV 31 31 31 31, EGG 150 1, LVL 73, WIPE...)\n");
   printf("Time scale x%u (suspended while you touch). Ctrl-C or close the window to quit.\n\n",
@@ -469,7 +497,7 @@ int main(int argc, char **argv) {
   setup();
 
   bool run = true;
-  std::vector<uint32_t> px(PANEL * PANEL);
+  std::vector<uint32_t> px(panelSize * panelSize);
   while (run) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -477,13 +505,13 @@ int main(int argc, char **argv) {
       // Every mouse event pulses the touch INT, the way the CST9217 does on the
       // board. The sketch ignores the panel entirely until that fires.
       else if (e.type == SDL_MOUSEBUTTONDOWN) {
-        g_touchX = e.button.x / scale; g_touchY = e.button.y / scale; g_touchDown = true;
+        g_touchX = designCoord(e.button.x / scale); g_touchY = designCoord(e.button.y / scale); g_touchDown = true;
         emuFireInterrupt();
       } else if (e.type == SDL_MOUSEBUTTONUP) {
         g_touchDown = false;
         emuFireInterrupt();
       } else if (e.type == SDL_MOUSEMOTION && g_touchDown) {
-        g_touchX = e.motion.x / scale; g_touchY = e.motion.y / scale;
+        g_touchX = designCoord(e.motion.x / scale); g_touchY = designCoord(e.motion.y / scale);
         emuFireInterrupt();
       } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) run = false;
     }
@@ -493,19 +521,10 @@ int main(int argc, char **argv) {
     if (gfx && gfx->frameReady) {
       gfx->frameReady = false;
       const uint16_t *fb = gfx->buffer();
-      for (int y = 0; y < PANEL; y++)
-        for (int x = 0; x < PANEL; x++) {
-          uint16_t c = fb[y * PANEL + x];
-          uint32_t r = ((c >> 11) & 31) * 255 / 31;
-          uint32_t g = ((c >> 5) & 63) * 255 / 63;
-          uint32_t b = (c & 31) * 255 / 31;
-          // dim what falls outside the round panel: those pixels exist in the
-          // framebuffer but are not visible on the real hardware
-          int dx = x - 233, dy = y - 233;
-          if (dx * dx + dy * dy > 233 * 233) { r /= 4; g /= 4; b /= 4; }
-          px[y * PANEL + x] = (r << 16) | (g << 8) | b;
-        }
-      SDL_UpdateTexture(tex, nullptr, px.data(), PANEL * 4);
+      for (int y = 0; y < panelSize; y++)
+        for (int x = 0; x < panelSize; x++)
+          px[y * panelSize + x] = panelPixel(fb, x, y);
+      SDL_UpdateTexture(tex, nullptr, px.data(), panelSize * 4);
       SDL_RenderCopy(ren, tex, nullptr, nullptr);
       SDL_RenderPresent(ren);
     }

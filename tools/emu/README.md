@@ -14,6 +14,23 @@ It compiles `TamaPoke.ino`, `pet.cpp`, `i18n.cpp` and `party.cpp` **unmodified**
 Only the hardware layer is replaced, so what you see is what the panel draws —
 the same 466×466 RGB565 framebuffer, the same 5×7 font, the same code paths.
 
+## Square 480×480 preview on macOS
+
+Install SDL2 as above, then double-click `TamaPoke-480.command` in the
+repository root. It extracts missing sprites from the bundled web packs,
+builds the emulator when needed and runs at 1× with its own save in
+`tools/emu/tamapoke.nvs.480`. Existing loose sprite files take precedence.
+
+```bash
+./TamaPoke-480.command --scale 2
+./TamaPoke-480.command --shot region --lang 3 --out /tmp/region.ppm
+```
+
+The `--square480` option fills the page corners and straightens the home
+button row. The 466×466 canvas is sampled at 480×480 using nearest neighbours.
+Clicks and drags use the same coordinate mapping. The default emulator still
+shows the round panel. This preview does not implement a physical display driver.
+
 ## Why
 
 The firmware is otherwise only testable by flashing a board and squinting at it.

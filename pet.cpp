@@ -58,7 +58,7 @@ void Pet::begin() {
   gameMode = 0; dailyCycle = 1; dailyDay = 0; dailyEvos = 0; lvlBonus = 0; endedToBox = false;
   if (!prefs.getBool("init", false)) {
     prefs.putBool("init", true);
-    gameMode = GAME_MODE_DEFAULT;        // a new game starts in One a day, every day;
+    gameMode = GAME_MODE_DEFAULT;        // only a new save uses the default
     prefs.putUChar("gmod", gameMode);    // a save that already chose keeps its choice
     newEgg();
   } else {
@@ -190,8 +190,8 @@ void Pet::syncClock(uint32_t nowEpoch) {
       uint8_t p = poops + mins / (240u * careEvery());
       poops = p > 3 ? 3 : p;
     }
-    // evolution is NOT applied offline: it is left ready and the user triggers it
-    // by tapping the creature on return (so they see the transformation)
+    // evolution is NOT applied offline: it is left ready and the main screen triggers it
+    // on return, so the player sees the transformation
   }
   Serial.printf("offline: %u min applied (lv.%u)\n", mins, level());
   save();
@@ -319,7 +319,7 @@ void Pet::tick() {
                            // gained in a whole day and the bond got stuck
   }
 
-  checkMedals();  // the user triggers evolution (canEvolveNow + tap), not the tick
+  checkMedals();  // the main screen triggers evolution
   checkLearnGates();
 
   // total neglect: with EVERYTHING at zero for an hour it becomes ready to run away;
@@ -1425,8 +1425,7 @@ void Pet::hatch() {
 
 // are the conditions for evolving met? Each mistake delays
 // evolution by 1 level, and it must also be well cared for at that moment
-// (no stat below 40). It does NOT evolve by itself: the user triggers it by
-// tapping the creature (evolve()), so they see the transformation.
+// (no stat below 40). The active main screen triggers the animation automatically.
 bool Pet::canEvolveNow() const {
   if (frozen) return false;     // frozen at the form it was banked in
   if (isEgg() || sleeping || ceremony != CER_NONE) return false;

@@ -1,6 +1,6 @@
 # TamaPoke -- Fun Pack
 
-[![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://botero50.github.io/TamaPoke/web/)
+[Local web installer for the 1.75″ round and 2.16″ square boards](docs/BOARD-2.16.md)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
 ![Firmware](https://img.shields.io/badge/firmware-v3.14--funpack.89-8A2BE2)
@@ -51,6 +51,7 @@ and installed straight from your browser.
 | Part | What for | Notes |
 |---|---|---|
 | **[Waveshare ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.75)** | The whole pet: round 466×466 screen, touch, motion sensor, clock, audio | Get the **Standard** or **-G** version. **Not "-B"** (its own case does not fit) and not the different "1.75**C**" board. **Alternative:** [this kit on Amazon](https://www.amazon.com/dp/B0F8867487), the same board sold with a speaker and a GPS antenna (the GPS is not used) |
+| **[Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16)** | Square 480×480 version | Select **Square (2.16")**. Firmware built and simulated, physical testing pending. The round case does not fit. |
 | *Alternative:* **[Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-2.06)** (watch, 410×502) | The same pet on a wrist-style board | **Experimental.** Pick "Watch (2.06")" in the web installer. The main screen is redesigned for the 410×502 glass and its rounded corners; the other screens keep the round layout through a 410-column window, so a few things at the very edge are moved inward. Display, touch, sound and steps are checked on a real board; not yet checked: clock/RTC, battery gauge, microSD. The Pokéball case does not fit this board |
 | **microSD card** | The Pokémon sprites | Any size from 1 GB |
 | **USB-C data cable** | Installing and charging | A charge-only cable will not be seen by the computer |
@@ -60,15 +61,15 @@ and installed straight from your browser.
 | 2.4 GHz Wi-Fi *(optional)* | The real time and the weather | 5 GHz-only networks will not work |
 
 ### Steps
-1. **Print the case** from [MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi).
-2. **Install the firmware**: open the **[web installer](https://botero50.github.io/TamaPoke/web/)** in Chrome or Edge on a computer, plug the board in and press **Install TamaPoke**. No Arduino and no drivers.
+1. **For the round board only**, print the case from [MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi).
+2. Double-click `TamaPoke-Installer.command` on macOS, connect one board, select its screen size and press **Install now**. See the [installation guide](docs/BOARD-2.16.md).
 3. **Load the sprites** onto the microSD from the same page (Kanto is enough to start), then restart.
 4. **Optional: Wi-Fi.** On the same page, enter your 2.4 GHz network, so the clock sets itself and the sky shows the real weather.
-5. **Assemble** the board into the ball, following the MakerWorld page.
+5. For the round version, assemble the board into the ball following the MakerWorld page.
 
 ## 🔄 Updating
 
-On the [installer page](https://botero50.github.io/TamaPoke/web/), press **💾 Back up, then install**, then **Install now** with
+In the local installer, use **Save my pet**, then choose the board and press **Install now** with
 **"Erase device" unticked**. Your pet, coins and everything it owns carry over. Release notes are on the
 [Releases page](https://github.com/botero50/TamaPoke/releases).
 
@@ -78,7 +79,7 @@ Built on crenberries428's 3.14, all in 8 languages:
 
 - **37 minigames** in six categories: Strength, Speed, Defence, Brain, Fun and Arcade. They get harder as the score climbs.
 - **Every Pokemon arrives in its own habitat** (the free "Default background", 36 painted places: savanna, sea, deep sea, river, lake, sky, cave, volcano, snow and more), plus 10 painted spooky sceneries and 2 Christmas ones (fireworks, a tree with twinkling lights) in the shop. Load "Backgrounds" on the SD card from the web installer.
-- **They just grow up**: no evolve button, a Pokemon evolves by itself when its time comes. A new game starts in One a day, a new egg every day (Settings can change it).
+- **They just grow up**: no evolve button, a Pokemon evolves by itself when its time comes. New games on the 1.75″ and 2.16″ boards start in Classic mode with level-based evolution. Settings → Game Mode lets you opt into a new egg every 1, 2 or 3 days.
 - **Regions**: Settings has a switch per region, to choose which ones eggs, trips and visitors come from.
 - **Care with real moods**: food (buy a meal right from the food menu), three levels of clean (a quick shower, a sponge game, a bubble bath), **a broom for the poop**, brushing teeth, medicine, colds, stomachaches, boredom and wishes.
 - **Restful nights**: asleep, its needs hold, so nobody wakes up to a starving pet.

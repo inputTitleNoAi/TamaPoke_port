@@ -1,7 +1,8 @@
 #pragma once
 // The touch controller behind one small interface, so the sketch does not care which
-// board it runs on. 1.75: CST9217 (SensorLib). 2.06: FT3168 (added with the 2.06 build).
+// board it runs on. 1.75: CST9217, 2.16: CST9220 (SensorLib). 2.06: FT3168 (added with the 2.06 build).
 #include "TouchDrvCSTXXX.hpp"
+#include "square216.h"
 
 #ifndef TP_BOARD_206
 inline void IRAM_ATTR tpTouchNotifyIsr() {}
@@ -15,16 +16,36 @@ public:
       ok = drv.begin(Wire, 0x5A, IIC_SDA, IIC_SCL);
       if (!ok) delay(150);
     }
+#ifdef TP_BOARD_216
+    if (!ok) { Serial.println("CST9220 not detected"); return false; }
+    // SensorLib 0.5.2 reads the ID in command mode. Return to scanning.
+    drv.reset();
+    drv.setMaxCoordinates(PANEL_W, PANEL_H);
+    drv.setSwapXY(true);
+    drv.setMirrorXY(true, false);
+#else
     if (!ok) Serial.println("CST9217 not detected");
     // begin() leaves the chip in command mode (reads the identity and does not leave it);
     // a hardware reset is needed for it to report touches again
     drv.reset();
     drv.setMaxCoordinates(LCD_WIDTH, LCD_HEIGHT);
     drv.setMirrorXY(true, true);  // the panel is mounted rotated 180 degrees
+#endif
     return ok;
   }
   // Number of points (0 or 1) and the position in canvas coordinates.
-  uint8_t getPoint(int16_t *x, int16_t *y, uint8_t n) { return drv.getPoint(x, y, n); }
+  uint8_t getPoint(int16_t *x, int16_t *y, uint8_t n) {
+#ifdef TP_BOARD_216
+    // CST9220 reports up to two contacts. The game follows the first.
+    int16_t px[2], py[2];
+    if (!n || !drv.getPoint(px, py, 2)) return 0;
+    *x = Square216::coord(px[0]);
+    *y = Square216::coord(py[0]);
+    return 1;
+#else
+    return drv.getPoint(x, y, n);
+#endif
+  }
 private:
   TouchDrvCST92xx drv;
 };

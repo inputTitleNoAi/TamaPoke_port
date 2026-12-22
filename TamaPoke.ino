@@ -1,5 +1,5 @@
 // TamaPoke - pixel art tamagotchi inspired by gen 1
-// for Waveshare ESP32-S3-Touch-AMOLED-1.75
+// for Waveshare ESP32-S3-Touch-AMOLED-1.75, 2.06 and 2.16
 //
 // Libraries (Library Manager or the Waveshare repo):
 //   - "GFX Library for Arduino" (moononournation), with CO5300 QSPI support
@@ -15,6 +15,7 @@
 #include "pin_config.h"
 #include "touchdrv.h"
 #include "window206.h"
+#include "square216.h"
 // The watch's layout (side items pulled in, rectangular pages, four-row choosers). On for the
 // watch itself, and for the desktop snapshot tool (-DTP_LAYOUT_206) so the screens can be reviewed.
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
@@ -87,7 +88,24 @@ public:
     }
     return 1;
   }
-#ifdef TP_BOARD_206
+#if defined(TP_BOARD_216)
+  static_assert(PANEL_W == Square216::panel && PANEL_H == PANEL_W &&
+                LCD_WIDTH == Square216::design && LCD_HEIGHT == LCD_WIDTH, "2.16 geometry");
+  bool begin(int32_t speed = GFX_NOT_DEFINED) override {
+    if (!Arduino_Canvas::begin(speed)) return false;
+    if (!glass) glass = (uint16_t *)heap_caps_aligned_alloc(
+        16, (size_t)PANEL_W * PANEL_H * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+    return glass != nullptr;
+  }
+  void flush(bool force_flush = false) override {
+    if (!_output || !_framebuffer || !glass) return;
+    scaler.render(_framebuffer, glass);
+    _output->draw16bitRGBBitmap(0, 0, glass, PANEL_W, PANEL_H);
+  }
+private:
+  Square216::Scaler scaler;
+  uint16_t *glass = nullptr;
+#elif defined(TP_BOARD_206)
   // Window mode: the glass is 410x502 and the design canvas 466x466. The frame buffer is allocated
   // 466x502, with the design area in the middle: every normal drawing call and every direct
   // frame-buffer access (photo, sprites) lands there exactly as before. The 18 rows above and
@@ -816,12 +834,18 @@ int flashIdxForDex(int16_t dex) {
 #define EDGE_SHIFT 0
 #endif
 
+// The emulator selects this at runtime. A square board can set it at build time.
+#ifndef TP_SQUARE_LAYOUT
+#define TP_SQUARE_LAYOUT false
+#endif
+
 // The page background: the round face of the ball, or the whole glass on the watch.
 static inline void fillPageBg(uint16_t c) {
 #ifdef TP_WATCH_LAYOUT
   gfx->fillScreen(c);
 #else
-  gfx->fillCircle(CX, CY, 231, c);
+  if (TP_SQUARE_LAYOUT) gfx->fillScreen(c);
+  else gfx->fillCircle(CX, CY, 231, c);
 #endif
 }
 #define PET_CY 202  // vertical centre of the sprite
@@ -1067,6 +1091,13 @@ void nvsWarn() {
 }
 
 void setup() {
+  if (TP_SQUARE_LAYOUT) {
+    // Shared by rendering, tap detection and the tutorial.
+    for (int i = 0; i < BTN_COUNT; ++i) {
+      buttons[i].cx = CX + (i - 2) * 78;
+      buttons[i].cy = 403;
+    }
+  }
   Serial.setRxBufferSize(8192);  // the SD transfer arrives in 2 KB blocks
   Serial.begin(115200);
   // CRITICAL: without this, Serial.print BLOCKS the game when no serial
@@ -1088,9 +1119,17 @@ void setup() {
   // stays OFF and the screen looks black even though the rest of the board works.
   pmuEnablePanel();
 
+#ifdef TP_BOARD_216
+  Serial.println("Waveshare 2.16 CO5300 480x480 / CST9220");
+  if (!gfx->begin(40000000)) {
+    Serial.println("Display init failed. Check OPI PSRAM and panel power.");
+    while (true) delay(1000);
+  }
+#else
   // QSPI a 80MHz (por defecto 40): el flush del framebuffer es el cuello de
   // botella del fps (~56ms a 40MHz). Si el panel mostrara basura, bajar a 40M.
   if (!gfx->begin(80000000)) Serial.println("gfx->begin() fallo");
+#endif
   {
     Preferences bp;
     bp.begin("tamapoke", true);

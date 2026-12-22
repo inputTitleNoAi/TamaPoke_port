@@ -35,10 +35,9 @@ inline void sweepTimer(uint32_t &t, uint32_t now) { if (t && (int32_t)(t - now) 
 #ifndef CARE_PACE_DEFAULT
 #define CARE_PACE_DEFAULT 1
 #endif
-// The mode a NEW game starts in: 1 = One a day. The emulator tests build with
-// -DGAME_MODE_DEFAULT=0 (the classic life they were written against).
+// New games use level-based evolution. Saved games keep their selected mode.
 #ifndef GAME_MODE_DEFAULT
-#define GAME_MODE_DEFAULT 1
+#define GAME_MODE_DEFAULT 0
 #endif
 #define MAX_LEVEL 100              // reached at 4d 3h; see level()
 #define EAT_ANIM_MS 2500UL

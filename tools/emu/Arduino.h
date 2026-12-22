@@ -1,5 +1,9 @@
 // Arduino runtime shim for the desktop emulator.
 #pragma once
+inline bool emuSquare480 = false;
+#ifndef TP_BOARD_216
+#define TP_SQUARE_LAYOUT emuSquare480
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstring>

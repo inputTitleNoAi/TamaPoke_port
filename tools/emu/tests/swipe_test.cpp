@@ -23,6 +23,7 @@ extern int galleryPage; extern bool galleryDirty; extern uint8_t galleryDetail;
 extern uint8_t galleryRegion;
 extern uint8_t gymRegion;
 extern uint8_t settingsPage;
+void clockTap(int16_t x, int16_t y);
 extern bool gymPick, galleryPick;
 extern uint8_t movePickSlot, movePickParty, boxSel, boxSwapFrom;
 extern uint16_t squadMask;
@@ -109,6 +110,17 @@ int main(){
     settingsPage=0; onSwipe(1);
     if (!clockOpen || settingsPage!=last) { printf("FAIL  settings   right swipe on the first page did not wrap to the last (page=%u want %u, open=%d)\n", settingsPage, last, clockOpen); bad++; }
     else printf("PASS  settings   right swipe on the first page wraps to the last\n");
+  }
+  // From the time page, three swipes right reach Game mode. "Never"
+  // stops the scheduled replacement, leaving level-based evolution enabled.
+  {
+    clearAll(); clockOpen=true; settingsPage=0;
+    pet.setGameMode(1); pet.setDailyCycle(1);
+    for (int i=0; i<3; ++i) onSwipe(1);
+    for (int i=0; i<3; ++i) clockTap(233, 138);
+    clockTap(233, 380);
+    if (pet.daily() || clockOpen) { printf("FAIL  selecting classic mode via settings\n"); bad++; }
+    else printf("PASS  selecting classic mode via settings\n");
   }
   clearAll(); movePickOpen=true; movePickParty=0; movePickSlot=0;
                                                   check("movepick", &movePickOpen, &movePickPage);

@@ -754,8 +754,7 @@ static void stadiumTests() {
   ck(pet.tourBest[EV_SPRINT] > 0, "and the 100 m has a record now");
   click(233, 330);                                          // back to the list (after the podium has been seen)
   pumpMs(120);
-  click(233, 132 + 76 * 0);                                 // the podium needs a tap first: this one leaves it
-  pumpMs(120);
+  // The preceding tap already dismissed the podium. A second tap starts another race.
   // a jump event (page 2 holds the long jump and the high jump): one at a time
   tourOpen = true;
   { extern void tourSwipe(int); tourSwipe(-1); }

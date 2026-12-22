@@ -1,8 +1,10 @@
 #pragma once
-// One codebase, two boards. The 1.75 round ball is the default; the 2.06 watch is
-// built with -DTP_BOARD_206 (see docs/BOARD-2.06.md). Everything that differs
-// between the boards lives in the two board_*.h files and in touchdrv.h.
-#ifdef TP_BOARD_206
+// Select exactly one board for every translation unit. Default: 1.75.
+#if defined(TP_BOARD_216) && defined(TP_BOARD_206)
+#error "Select one TamaPoke board"
+#elif defined(TP_BOARD_216)
+#include "board_216.h"
+#elif defined(TP_BOARD_206)
 #include "board_206.h"
 #else
 #include "board_175.h"

@@ -190,7 +190,12 @@ void sdScanRegionArt(bool verbose) {
 
 bool sdBegin() {
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
+#ifdef TP_BOARD_216
+  // Preserve saves and sprite packs if a card fails to mount during bring-up.
+  sdReady = SD_MMC.begin("/sdcard", true, false);
+#else
   sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */, true /* formatea si no monta */);
+#endif
   if (sdReady) {
     Serial.printf("SD mounted: %llu MB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
     SD_MMC.mkdir("/mons");

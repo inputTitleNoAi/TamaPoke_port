@@ -19,6 +19,7 @@ static uint32_t at(int day, int h, int m = 0) { return DAY0 + day * 86400UL + h 
 
 int main() {
   Pet pet; pet.begin();
+  ck(!pet.daily(), "an empty save defaults to classic level-based evolution");
   pet.dbgHatchAs(1, false);                       // BULBASAUR: two evolutions
   pet.setClock(at(0, 10));
   pet.setGameMode(1);
@@ -144,6 +145,7 @@ int main() {
 
   t.saveNow();
   Pet t2; t2.begin();
+  ck(t2.daily(), "an existing save keeps its chosen daily mode");
   ck(t2.dailyCycle == 3, "the cycle length is saved");
   static uint8_t sbuf[8192];
   const size_t sn = saveExport(sbuf, sizeof(sbuf));

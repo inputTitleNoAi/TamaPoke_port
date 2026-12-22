@@ -113,6 +113,12 @@ static void click(int x, int y) {
 
 void uiButtonAt(int i, int *cx, int *cy, int *half);
 
+static void clickMap() {
+  int x, y;
+  uiButtonAt(4, &x, &y, nullptr);
+  click(x, y);
+}
+
 int main(int argc, char **argv) {
   if (argc > 1) emuSetTimeScale((uint32_t)atoi(argv[1]));
   printf("--- time scale x%u ---\n", emuTimeScale());
@@ -448,7 +454,7 @@ int main(int argc, char **argv) {
     uint32_t seedBefore = g_seed;
     click(394, 154);                       // phase 28: the old floating map spot does nothing now
     if (mapOpen) { printf("FAIL: the old map spot still opens the map\n"); return 1; }
-    click(349, 388);                       // the map button, now the fifth in the bottom row
+    clickMap();                       // the map button, now the fifth in the bottom row
     if (!mapOpen) { printf("FAIL: the map button did not open GO OUT\n"); return 1; }
     click(155, 214);                     // map tile 2: the Pokemon Center (rows 128 + 60 r)
     if (placeScene != 3) { printf("FAIL: the center row did not open the center\n"); return 1; }
@@ -469,14 +475,14 @@ int main(int argc, char **argv) {
     printf("PASS: map -> Pokemon Center -> heal -> back\n");
 
     pet.seedCount = 1; pet.plantEpoch = 0;
-    click(349, 388);
+    clickMap();
     click(311, 214);                     // map tile 3: the garden
     click(110 + 58, 380 + 22);             // PLANT
     if (!pet.plantEpoch || pet.seedCount) { printf("FAIL: PLANT did not plant the seed\n"); return 1; }
     click(240 + 58, 380 + 22);
     printf("PASS: map -> garden -> a seed is planted\n");
 
-    click(349, 388);
+    clickMap();
     click(311, 154);                     // map tile 1: the store
     click(110 + 58, 380 + 22);             // GO IN: the shop opens over the store
     if (!shopOpen || placeScene != 2) { printf("FAIL: the store did not open the shop\n"); return 1; }
@@ -488,7 +494,7 @@ int main(int argc, char **argv) {
     // the capsule machine, left in the store
     pet.coins = 100; pet.capDay = 0; pet.capSpins = 0;
     uint16_t capsBefore = pet.tally[TALLY_CAPSULE];
-    click(349, 388);
+    clickMap();
     click(311, 154);                     // the store
     click(80, 250);                        // the machine
     if (pet.tally[TALLY_CAPSULE] != capsBefore + 1 || pet.capSpins != 1) { printf("FAIL: tapping the machine did not turn a capsule\n"); return 1; }
@@ -497,7 +503,7 @@ int main(int argc, char **argv) {
 
     // the school: a full math quiz, all right; then 10 minutes of homework
     pet.sleeping = false; pet.parentBed = 0; pet.parentGames = 0;
-    click(349, 388);
+    clickMap();
     click(155, 274);                     // map tile 4: the school
     if (placeScene != 5) { printf("FAIL: the school row did not open the school\n"); return 1; }
     click(233, 380 + 22);                  // MATH (middle button)
@@ -625,7 +631,7 @@ int main(int argc, char **argv) {
     // the lake: cast, wait for the bite, strike
     pet.sleeping = false;
     uint16_t fishBefore = pet.tally[TALLY_FISH];
-    click(349, 388);
+    clickMap();
     click(311, 274);                       // map tile 5: the lake
     if (placeScene != 7) { printf("FAIL: the lake tile did not open the lake (%u)\n", placeScene); return 1; }
     click(110 + 58, 380 + 22);             // FISH: cast
@@ -640,7 +646,7 @@ int main(int argc, char **argv) {
 
     // an adventure stop reached by walking
     pet.advRoute = 0; pet.advStop = 0; pet.advSteps = 400;
-    click(349, 388);
+    clickMap();
     click(155, 334);                       // map tile 6: adventure
     if (placeScene != 8) { printf("FAIL: the adventure tile did not open the route\n"); return 1; }
     click(110 + 58, 380 + 22);             // OPEN
@@ -650,7 +656,7 @@ int main(int argc, char **argv) {
 
     // the kitchen: a cookie and a juice, stirred into a pie
     pet.foodCount[FOOD_COOKIE] = 1; pet.foodCount[FOOD_JUICE] = 1; pet.foodCount[FOOD_PIE] = 0;
-    click(349, 388);
+    clickMap();
     click(311, 334);                       // map tile 7: the kitchen
     if (placeScene != 9) { printf("FAIL: the kitchen tile did not open the kitchen\n"); return 1; }
     click(233, 110 + 28);                  // recipe 0: the pie
@@ -812,7 +818,7 @@ int main(int argc, char **argv) {
       extern uint8_t mapPage; extern bool mailOpen;
       uint32_t today = pet.lastSeenEpoch / 86400;
       pet.castleDay = 0; pet.contestWeek = 0; pet.jobDay = 0; pet.jobKind = 0;
-      click(349, 388);                       // the map
+      clickMap();                       // the map
       click(357, 376);                       // next page
       if (mapPage != 1) { printf("FAIL: the arrow did not turn the map page\n"); return 1; }
       click(155, 154);                       // page 2, tile 0: the beach
@@ -820,13 +826,13 @@ int main(int argc, char **argv) {
       click(110 + 58, 380 + 22);             // CASTLE
       if (pet.castleDay != today) { printf("FAIL: CASTLE did not build one\n"); return 1; }
       click(240 + 58, 380 + 22);             // BACK
-      click(349, 388);
+      clickMap();
       click(311, 212);                       // tile 3: the contest
       if (placeScene != 13) { printf("FAIL: the contest tile did not open the contest\n"); return 1; }
       click(110 + 58, 380 + 22);             // ENTER
       if (!pet.contestDoneThisWeek()) { printf("FAIL: ENTER did not enter the contest\n"); return 1; }
       click(240 + 58, 380 + 22);
-      click(349, 388);
+      clickMap();
       click(311, 270);                       // tile 5: jobs
       click(233, 118 + 28);                  // the cafe
       if (!pet.atWork()) { printf("FAIL: picking the cafe did not send it to work\n"); return 1; }
@@ -839,7 +845,7 @@ int main(int argc, char **argv) {
         party.slots[0] = PartyMon(); party.slots[0].dex = 3; party.slots[0].ivAtk = 30;
         party.box[0] = PartyMon(); party.box[0].dex = 26;
         pet.nursery = NurseryState(); pet.eggBred = false; pet.coins = 100;
-        click(349, 388);
+        clickMap();
         click(155, 154 + 3 * 58);
         if (placeScene != 16) { printf("FAIL: tile 6 did not open the Nursery (%u)\n", placeScene); return 1; }
         click(110 + 58, 380 + 22);           // LEAVE TWO
@@ -915,7 +921,7 @@ int main(int argc, char **argv) {
       }
 
       // each place has its tune; leaving it goes quiet
-      click(349, 388);
+      clickMap();
       click(155, 154);                       // the park
       pump(2);
       if (audioMusicNow() != MUS_TWINKLE) { printf("FAIL: the park did not play its tune (%u)\n", audioMusicNow()); return 1; }
@@ -1044,10 +1050,14 @@ int main(int argc, char **argv) {
   printf("PASS: the fight concludes and closes\n");
 
   // ---- a trainer fight: the foe's squad must chain, and winning awards a badge
-  pet.ageMinutes = 100 * MINUTES_PER_LEVEL;   // strong enough to sweep Brock
+  // Even the easy ladder caps us at L14. Use a favourable matchup and
+  // a reliable first attack so this tests the squad handoff and badge.
+  pet.dbgHatchAs(9, false);
+  pet.ageMinutes = 100 * MINUTES_PER_LEVEL;
   pet.relearnFromLevel();
   pet.hpPct = 100;                            // and healed at the Center first: damage stays after a fight now
   while (pet.hasLearnOffer()) pet.declineLearn();
+  pet.moves[0] = MV_SURF;
   bool hadBadge = pet.hasBadge(0, 0, false);
   startTrainerBattle(0, false);
   if (!battleOpen) { printf("FAIL: trainer battle did not start\n"); return 1; }
@@ -1067,7 +1077,7 @@ int main(int argc, char **argv) {
   printf("     %d taps, foe reached team index %u, won=%d\n", taps, sawFoeAt, (int)btlWon);
   if (sawFoeAt == 0) { printf("FAIL: the second gym creature never came out\n"); return 1; }
   printf("PASS: the trainer sends out its next creature on a faint\n");
-  if (!btlWon) { printf("FAIL: a L100 creature lost to Brock\n"); return 1; }
+  if (!btlWon) { printf("FAIL: the water-type team lost to Brock\n"); return 1; }
   if (!pet.hasBadge(0, 0, false) || hadBadge) { printf("FAIL: no badge awarded\n"); return 1; }
   printf("PASS: beating a leader awards its badge (%u/8)\n", pet.badgeCount(false));
 

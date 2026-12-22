@@ -1,3 +1,7 @@
+**This fork** — On macOS double-click `TamaPoke-Installer.command` in the
+repository root. For 1.75″ and 2.16″ releases use the [paired build instructions](../docs/BOARD-2.16.md).
+The original build script below only rebuilds the round target.
+
 # TamaPoke web installer
 
 A one-click page that flashes the firmware and loads the sprites from the browser
