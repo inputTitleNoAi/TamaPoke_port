@@ -5,7 +5,21 @@
 #include "square216.h"
 
 #ifndef TP_BOARD_206
+#if defined(TP_BOARD_216) && !defined(TP_EMU_CANVAS)
+#define TP_BUFFERED_216
+#include "touch216.h"
+void i2cLock();
+void i2cUnlock();
+static TaskHandle_t tp216Task = nullptr;
+inline void IRAM_ATTR tpTouchNotifyIsr() {
+  if (!tp216Task) return;
+  BaseType_t woken = pdFALSE;
+  vTaskNotifyGiveFromISR(tp216Task, &woken);
+  if (woken) portYIELD_FROM_ISR();
+}
+#else
 inline void IRAM_ATTR tpTouchNotifyIsr() {}
+#endif
 class TpTouch {
 public:
   // Brings the controller up; false if it never answered.
@@ -21,8 +35,15 @@ public:
     // SensorLib 0.5.2 reads the ID in command mode. Return to scanning.
     drv.reset();
     drv.setMaxCoordinates(PANEL_W, PANEL_H);
-    drv.setSwapXY(true);
-    drv.setMirrorXY(true, false);
+    // Fixed CO5300 orientation, buttons on the left. The LVGL demo's
+    // extra quarter turn maps an upward stroke to the right here.
+    drv.setSwapXY(false);
+    drv.setMirrorXY(false, false);
+#ifdef TP_BUFFERED_216
+    if (!tp216Task && xTaskCreatePinnedToCore(reader, "touch216", 4096, this, 3,
+                                              &tp216Task, 0) != pdPASS)
+      Serial.println("Touch task unavailable, using synchronous reads");
+#endif
 #else
     if (!ok) Serial.println("CST9217 not detected");
     // begin() leaves the chip in command mode (reads the identity and does not leave it);
@@ -46,6 +67,35 @@ public:
     return drv.getPoint(x, y, n);
 #endif
   }
+#ifdef TP_BUFFERED_216
+  bool take(Touch216::Stroke &s) {
+    portENTER_CRITICAL(&mux);
+    bool ready = buffer.take(s);
+    portEXIT_CRITICAL(&mux);
+    return ready;
+  }
+private:
+  Touch216 buffer;
+  portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+  static void reader(void *arg) {
+    auto *self = static_cast<TpTouch *>(arg);
+    bool tracking = false;
+    for (;;) {
+      if (!ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(tracking ? 8 : 80)) &&
+          !tracking && digitalRead(TP_INT) != LOW) continue;
+      int16_t x = 0, y = 0;
+      i2cLock();
+      bool down = self->getPoint(&x, &y, 1);
+      i2cUnlock();
+      uint32_t now = millis();
+      portENTER_CRITICAL(&self->mux);
+      self->buffer.sample(down, {x, y, now});
+      tracking = self->buffer.active;
+      portEXIT_CRITICAL(&self->mux);
+      vTaskDelay(1);
+    }
+  }
+#endif
 private:
   TouchDrvCST92xx drv;
 };

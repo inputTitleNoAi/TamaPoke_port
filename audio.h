@@ -1,6 +1,12 @@
 #pragma once
 #include <stdint.h>
 
+#ifdef TP_BOARD_206
+static constexpr uint8_t initialVolume = 50;
+#else
+static constexpr uint8_t initialVolume = 5;
+#endif
+
 // Game sound effects (queue, non-blocking). The order matches the
 // SFX table in audio.cpp.
 enum Sfx : uint8_t {

@@ -2,7 +2,13 @@
 #include "imu_fifo.h"
 #include "pin_config.h"
 #include <Wire.h>
+#ifndef TP_BOARD_206
+// The legacy root header declares a different class with the same name
+// as SensorLib 0.5.2's compiled QMI8658 driver. Use its matching API.
+#include <ImuDrv.hpp>
+#else
 #include <SensorQMI8658.hpp>
+#endif
 
 static SensorQMI8658 qmi;
 static bool imuOk = false;
@@ -32,11 +38,29 @@ static uint32_t fifoLastT = 0;              // time given to the last FIFO sampl
 static uint32_t settleUntil = 0;            // samples before this time follow a FIFO switch: dropped (IMU_SETTLE_MS)
 static volatile uint32_t fifoFails = 0, fifoTotal = 0;
 
+#ifndef TP_BOARD_206
+// Caller holds the I2C lock. The step detector expects g, not m/s².
+static bool readAccelG(float &x, float &y, float &z) {
+  int16_t rx, ry, rz;
+  if (!qmi.isDataReady(static_cast<uint8_t>(ImuBase::DataReadyMask::ACCEL)) ||
+      !qmi.readAccelRaw(rx, ry, rz)) return false;
+  constexpr float gPerUnit = 4.0f / 32768.0f;
+  x = rx * gPerUnit;
+  y = ry * gPerUnit;
+  z = rz * gPerUnit;
+  return true;
+}
+#endif
+
 static void imuTask(void *) {
   for (;;) {
     float x, y, z;
     i2cLock();
+#ifndef TP_BOARD_206
+    bool got = readAccelG(x, y, z);
+#else
     bool got = qmi.getDataReady() && qmi.getAccelerometer(x, y, z);
+#endif
     i2cUnlock();
     if (got) {
       ImuSample s = { x, y, z, (uint32_t)millis() };
@@ -56,9 +80,19 @@ bool imuBegin() {
   }
   // 62.5 Hz is plenty for a walking gait (~2 Hz). 4 g covers a heavy footfall.
   i2cLock();
+#ifndef TP_BOARD_206
+  imuOk = qmi.configAccel(AccelFullScaleRange::FS_4G, 62.5f) && qmi.enableAccel();
+  i2cUnlock();
+  if (!imuOk) {
+    Serial.println("QMI8658 configuration failed");
+    return false;
+  }
+  Serial.println("QMI8658 ready (4g, 62.5 Hz)");
+#else
   qmi.configAccelerometer(SensorQMI8658::ACC_RANGE_4G, SensorQMI8658::ACC_ODR_62_5Hz);
   qmi.enableAccelerometer();
   i2cUnlock();
+#endif
   imuQ = xQueueCreate(IMU_BATCH_MAX, sizeof(ImuSample));
   if (imuQ) xTaskCreatePinnedToCore(imuTask, "imu", 3072, nullptr, 1, &imuTaskH, 0);
   return true;
@@ -67,7 +101,11 @@ bool imuBegin() {
 bool imuReadAccel(float &x, float &y, float &z) {
   if (!imuOk) return false;
   i2cLock();
+#ifndef TP_BOARD_206
+  bool ok = readAccelG(x, y, z);
+#else
   bool ok = qmi.getDataReady() && qmi.getAccelerometer(x, y, z);
+#endif
   i2cUnlock();
   return ok;
 }

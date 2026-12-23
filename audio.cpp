@@ -139,7 +139,7 @@ static const TuneDef MUSIC[] = {
   { M_VICTORY, 5, false },
 };
 static volatile uint8_t gMusic = MUS_NONE;
-static volatile uint8_t gVol = 50;   // 0..100
+static volatile uint8_t gVol = initialVolume;   // 0..100
 
 static int16_t buf[256 * 2];  // interleaved stereo (L=R)
 static int16_t mono[256];
@@ -387,9 +387,12 @@ void audioBegin() {
   gOn = p.getBool("snd", true);
   // "vol2" is 0..100. Saves from before that only have "vol" (0..10), which
   // scales up rather than being reread as 0..100 percent.
-  if (p.isKey("vol2")) gVol = p.getUChar("vol2", 50);
+  if (p.isKey("vol2")) gVol = p.getUChar("vol2", initialVolume);
+#ifndef TP_BOARD_206
+  else if (!p.isKey("vol")) gVol = initialVolume;
+#endif
   else gVol = p.getUChar("vol", 7) * 10;
-  if (gVol > 100) gVol = 50;
+  if (gVol > 100) gVol = initialVolume;
   p.end();
 
   gReady = true;

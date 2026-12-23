@@ -5,6 +5,13 @@ GPIO-Zuordnung steht in `board_216.h`. Ohne Profil bleibt das runde 1,75-Zoll-Bo
 der Standard. Der lokale Web-Installer enthält eigene Firmware für beide Displays.
 Die Originalseite von botero50 und `tools/flash.sh` enthalten das neue Profil nicht.
 
+Im lokalen Installer starten beide Modelle mit levelabhängiger Entwicklung
+und 5 % Lautstärke. Gespeicherte Einstellungen bleiben bei Updates erhalten.
+Saisonale Events und Geschenke bleiben aktiv, die Dekoration entfällt.
+Das Fußsymbol links öffnet jederzeit die Schrittübersicht. Die Raute rechts
+erscheint erst nach Erreichen des Arena-Schrittziels. Eine kleine Uhr zeigt
+eine verbleibende Wartezeit an, ein Ausrufezeichen die verfügbare Herausforderung.
+
 ## Beide Geräte mit leerem Spielstand einrichten
 
 1. Auf dem Mac `TamaPoke-Installer.command` doppelklicken. Der lokale Server

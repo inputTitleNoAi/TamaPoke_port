@@ -1969,6 +1969,12 @@ void handleSerial() {
       if (pet.isRegistered(i)) Serial.printf(" %d", i);
     Serial.println();
     Serial.println("DONE");
+#ifdef TP_BUFFERED_216
+  } else if (line == "TOUCHLAST") {
+    Serial.printf("touch task=%d start=%d,%d end=%d,%d down=%d\n",
+                  tp216Task != nullptr, tX0, tY0, tXl, tYl, wasPressed);
+    Serial.println("DONE");
+#endif
   } else if (line == "HEALTH") {
     Serial.printf("up=%lus heap=%u min=%u sd=%d mon=%d\n",
                   (unsigned long)(millis() / 1000), ESP.getFreeHeap(),
@@ -2051,6 +2057,18 @@ bool inPetZone(int16_t x, int16_t y) {
 
 // the touch resolves on finger LIFT to tell a tap from a swipe
 void handleTouch() {
+#ifdef TP_BUFFERED_216
+  if (tp216Task) {
+    gTouchIrq = false;
+    Touch216::Stroke s;
+    if (!touch.take(s)) return;
+    if (!s.started) handlePoint216(true, s.first.x, s.first.y, s.first.ms);
+    if (s.started || s.last.ms != s.first.ms)
+      handlePoint216(true, s.last.x, s.last.y, s.last.ms);
+    if (s.ended) handlePoint216(false, 0, 0, s.last.ms);
+    return;
+  }
+#endif
   static uint32_t lastPoll = 0;
   if (millis() - lastPoll < 20) return;  // 50 Hz is plenty for a finger
   lastPoll = millis();
@@ -2067,6 +2085,12 @@ void handleTouch() {
   if (pressed) y = (int16_t)winDesignY(y, LCD_HEIGHT, uiCurrentScreen() == SCR_MAIN);   // bands and the shifted main-screen groups
 #endif
 
+#ifdef TP_BUFFERED_216
+  handlePoint216(pressed, x, y, millis());
+}
+
+void handlePoint216(bool pressed, int16_t x, int16_t y, uint32_t sampleMs) {
+#endif
   // screen off and tap-to-wake switched off: a touch (a pocket) does nothing, only PWR wakes it
   if (screenOff && !gTapWake) { wasPressed = false; return; }
 
@@ -2101,7 +2125,11 @@ void handleTouch() {
   if (pressed && !wasPressed) {  // gesture starts
     tX0 = tXl = x;
     tY0 = tYl = y;
+#ifdef TP_BUFFERED_216
+    tStart = sampleMs;
+#else
     tStart = millis();
+#endif
     holdFired = false;
     swallowGesture = (dimStage > 0) || screenOff || gStandbyOn;  // si estaba a oscuras, solo despierta
     // ...except the moon of a sleeping pet: a dim screen there is only the night
@@ -2148,7 +2176,11 @@ void handleTouch() {
       sfxPlay(SFX_TAP);                  // hear the level you landed on
     }
     int dx = tXl - tX0, dy = tYl - tY0;
+#ifdef TP_BUFFERED_216
+    uint32_t dt = sampleMs - tStart;
+#else
     uint32_t dt = millis() - tStart;
+#endif
     if (fpOpen && fpGame == MINI_MERGE && !fpOverUntil) {   // Merge: a swipe slides the board, a tap is for the X
       if (!swallowGesture) {
         if (abs(dx) >= 30 || abs(dy) >= 30) mergeSwipe(abs(dx) > abs(dy) ? (dx > 0 ? 1 : 0) : (dy > 0 ? 3 : 2));
@@ -2158,8 +2190,13 @@ void handleTouch() {
       return;
     }
     if (!holdFired && !swallowGesture) {
+#ifdef TP_BOARD_216
+      if (abs(dx) >= 55 && abs(dx) * 2 > abs(dy) * 3 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
+      else if (abs(dy) >= 55 && abs(dy) * 2 > abs(dx) * 3 && dt < 800) onSwipeV(dy > 0 ? 1 : -1);
+#else
       if (abs(dx) > 80 && abs(dy) < 70 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
       else if (abs(dy) > 80 && abs(dx) < 70 && dt < 800) onSwipeV(dy > 0 ? 1 : -1);
+#endif
       else if (dt < 1500 && abs(dx) < 40 && abs(dy) < 40) onTap(tX0, tY0);
     }
   }
@@ -5290,8 +5327,10 @@ void render() {
     drawBathDuck();
     drawShine();
     drawWeather();
+#ifdef TP_WATCH_LAYOUT
     drawEvents();
     drawSeasonDecor();
+#endif
     drawPoops();
     drawSweep();
     drawLightsOff();
@@ -9553,7 +9592,18 @@ void gymWaitText(char *b, size_t n) {
   else snprintf(b, n, T(S_GYM_WAIT_FMT), (unsigned)d);
 }
 
+// Both companion boards reserve the right edge for a completed walk.
+// During the waiting week the dial still shows the remaining time.
+static bool showGymIndicator() {
+#ifdef TP_WATCH_LAYOUT
+  return true;
+#else
+  return pet.gymWalked();
+#endif
+}
+
 bool gymDialHit(int16_t x, int16_t y) {
+  if (!showGymIndicator()) return false;
   if (pet.gymChallengeIdx() < 0) return false;
   int dx = x - GYMBTN_X, dy = y - GYMBTN_Y;
   return dx * dx + dy * dy <= (GYMBTN_R + 14) * (GYMBTN_R + 14);
@@ -9625,6 +9675,7 @@ static void drawSwipeHints() {
     gfx->drawCircle(bx, by, 6, ink);
     gfx->drawCircle(bx, by, r, ink);
   }
+  if (!showGymIndicator()) return;
   if (drawGymEdge(ink)) return;              // phase 34: the next leader is ready
   if (drawGymDial(ink)) return;              // phase 35: the way there, as a dial
   int rx = 454 - nudge;                      // gym: swipe LEFT, chevron points left

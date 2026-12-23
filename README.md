@@ -86,7 +86,7 @@ Built on crenberries428's 3.14, all in 8 languages:
 - **6 daily missions** from 36 kinds, always ones you can do today, and **12 weekly story quests**. Coins for a **shop** with food, toys, 20 hats and outfits, and a **try-on mirror**.
 - **A room of its own** with furniture and wallpapers, sceneries for the main screen, trophies, and a **photo album**: star your favourites, delete the rest, and copy the pictures from the SD card to any computer (at most 24 photos, about 2.6 MB).
 - **Places to go**: park, store, Pokémon Center, garden, school, lake, kitchen, beach, library, music hall, contest and part-time jobs, each with its own animations (the Center heals with a machine and a jingle).
-- **The road to the gym**: walk with the ball and a dial fills at the edge of the screen. When you've walked far enough, the next leader challenges you, about one gym a week, across 7 regions.
+- **The road to the gym**. On the 1.75" and 2.16" builds, tap the footprint to check your progress. The badge appears on the right once you reach the step goal. A clock means the weekly wait is still running. An exclamation mark means the next leader is ready.
 - **A steps panel**: today, your last 7 days, the road to the gym, the adventure route and every step you've ever walked.
 - **Walking prizes**: coins at 5 000, 10 000 and on up to a million steps walked in total, once each.
 - **A warning beep** when a need is very low, and **quiet nights**: from 21:00 to 07:00 the ball makes no sound by itself.
@@ -222,7 +222,7 @@ touch them.
 | Time | Volume | Brightness |
 |---|---|---|
 | <img src="docs/screens/set_time.png" width="240"> | <img src="docs/screens/set_volume.png" width="240"> | <img src="docs/screens/set_bright.png" width="240"> |
-| Set the hour and minute | Sound on/off, a draggable 0–100 volume slider, and a TEST beep at the chosen level | Screen brightness 1–10; sleep and idle dimming only ever go below it |
+| Set the hour and minute | Sound on/off, a 0–100 volume slider (default 5 on 1.75" and 2.16"), and a TEST beep at the chosen level | Screen brightness 1–10; sleep and idle dimming only ever go below it |
 
 | Language | Chinese UI | |
 |---|---|---|

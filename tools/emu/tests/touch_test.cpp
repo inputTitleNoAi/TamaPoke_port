@@ -1154,20 +1154,26 @@ int main(int argc, char **argv) {
     if (pickOpen || !gymOpen) { printf("FAIL: a leader not walked to was enterable\n"); return 1; }
     gymOpen = false; gymPick = false; pump(4);   // straight back to the pet
     { extern uint32_t lastInteract; extern uint8_t dimStage; lastInteract = millis(); dimStage = 0; pump(4); }   // awake: a dim screen only wakes on a tap
-    {                                   // phase 35: the dial and the plate open the steps panel
+    {                                   // before the goal only the left step plate is active
       extern bool stepsOpen;
-      click(424, 233);
-      if (!stepsOpen || gymCardOpen) { printf("FAIL: the gym dial did not open the steps panel\n"); return 1; }
-      click(20, 233);
-      if (stepsOpen) { printf("FAIL: a tap outside did not close the steps panel\n"); return 1; }
+      bool gymDialHit(int16_t, int16_t);
+      if (gymDialHit(424, 233)) { printf("FAIL: hidden gym dial still active\n"); return 1; }
+      // This level-100 pet has a farewell button down to y=234.
+      // Tap the lower half of the dial area clear of that visible button.
+      click(424, 250);
+      if (stepsOpen || gymCardOpen) { printf("FAIL: hidden gym dial opened a panel\n"); return 1; }
       click(50, 150);
       if (!stepsOpen) { printf("FAIL: the step plate did not open the steps panel\n"); return 1; }
       click(20, 233);
-      printf("PASS: steps panel: from the gym dial and the step plate, closed by a tap outside\n");
+      if (stepsOpen) { printf("FAIL: a tap outside did not close the steps panel\n"); return 1; }
+      pet.gymSteps = Pet::gymStepsNeed(0) - 1;
+      if (gymDialHit(424, 233) || gymButtonHit(424, 233)) { printf("FAIL: gym dial active one step early\n"); return 1; }
+      pet.gymSteps = 0;
+      printf("PASS: only the step plate opens the panel before the goal\n");
     }
     pet.addSteps(Pet::gymStepsNeed(0));
     pump(4);
-    if (!gymButtonHit(424, 233)) { printf("FAIL: 1000 steps did not bring the gym button\n"); return 1; }
+    if (!gymButtonHit(424, 233)) { printf("FAIL: 10000 steps did not bring the gym button\n"); return 1; }
     click(424, 233);
     if (!gymCardOpen) { printf("FAIL: the gym button did not open the challenge card\n"); return 1; }
     click(303, 327);                    // LATER
