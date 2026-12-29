@@ -1090,6 +1090,15 @@ void nvsWarn() {
     Serial.printf("WARNING save area %u/%u entries\n", used, total);
 }
 
+static void saveLoadError() {
+  Serial.println("Save unavailable. Original data retained. Restart to retry.");
+  gfx->fillScreen(0);
+  uiText(UIF_SMALL, CX, 215, "Save unavailable", 0xFFFF, 1);
+  uiText(UIF_SMALL, CX, 255, "Restart to retry", 0xFFFF, 1);
+  gfx->flush();
+  for (;;) delay(1000);
+}
+
 void setup() {
   if (TP_SQUARE_LAYOUT) {
     // Shared by rendering, tap detection and the tutorial.
@@ -1160,9 +1169,10 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(TP_INT), touchIsr, FALLING);
 
   // Before anything loads or saves: a save cut off last time is put right first.
+  if (!saveRecoverTransfer()) saveLoadError();
   const bool saveCut = saveWasCut();
   if (saveCut) { sdBegin(); copiesAtBoot(true); }
-  party.begin();
+  if (!party.begin()) saveLoadError();
   pet.begin();
   sdBegin();
   if (!saveCut) copiesAtBoot(false);
@@ -1220,7 +1230,16 @@ void ensureMon() {
 
 void loop() {
   uint32_t now = millis();
-  pet.update(now);
+  if (partyPick) pet.update(now);
+  else if (pet.advanceAndBank(now, screenOff || uiCurrentScreen() == SCR_MAIN)) {
+    snprintf(partyBannerName, sizeof(partyBannerName), "%s",
+             pet.endedMon.nick[0] ? pet.endedMon.nick : DEX_TBL[pet.endedMon.dex].name);
+    partyBannerUntil = now + 3500;
+    sfxPlay(SFX_MEDAL);
+  } else if (pet.endedKind != CER_NONE) {
+    partyPick = partyOpen = true;
+    menuOpen = false;
+  }
 
   // Steps are sampled on every pass, screen on or off: a board in a pocket is
   // the case this exists for. A render frame is ~100 ms, so samples arrive
@@ -1296,28 +1315,6 @@ void loop() {
     sdScanRegionArt(false);
     gScenery.forgetFailures();
     gPainted.forget();          // a painted picture may have just arrived
-  }
-
-  // A farewell or release just finished: the creature is waiting for a slot.
-  // With room it simply joins; with a full party the player is taken straight
-  // to the party screen to choose who it replaces, or to let it go.
-  // one a day: only when nothing is open, so nobody changes in the middle of a game or a battle
-  if (!partyPick && (screenOff || uiCurrentScreen() == SCR_MAIN)) pet.dailyStep();
-  if (pet.endedKind != CER_NONE && !partyPick) {
-    // party first, then the box; only a full box makes it your choice. One-a-day goes straight to the box.
-    const bool toBox = pet.endedToBox;
-    pet.endedToBox = false;
-    if ((!toBox && party.add(pet.endedMon)) || party.boxAdd(pet.endedMon)) {
-      snprintf(partyBannerName, sizeof(partyBannerName), "%s",
-               pet.endedMon.nick[0] ? pet.endedMon.nick : DEX_TBL[pet.endedMon.dex].name);
-      partyBannerUntil = now + 3500;
-      pet.endedKind = CER_NONE;
-      sfxPlay(SFX_MEDAL);
-    } else {
-      partyPick = true;
-      partyOpen = true;
-      menuOpen = false;
-    }
   }
 
   // short press of PWR: screen on/off
@@ -2239,7 +2236,7 @@ void onSwipeV(int dir) {
   if (boxOpen) { boxOpen = false; boxSel = 0; return; }   // vertical backs out
   if (partyOpen) {
     if (partyDetail) { partyDetail = 0; return; }
-    if (partyPick) { partyPick = false; pet.endedKind = CER_NONE; }
+    if (partyPick) { if (!pet.finishChoice(-1)) return; partyPick = false; }
     partyOpen = false;
     return;
   }
@@ -2470,7 +2467,10 @@ void partyTap(int16_t x, int16_t y) {
     // The confirm is modal: while it is up nothing else on the sheet responds,
     // or a miss on YES would fall through to the move rows underneath it.
     if (releaseConfirm) { monSheetConfirmTap(x, y, false); return; }
-    if (monSheetBtn(x, y, true) && !pet.isEgg()) {   // SWAP: a first tap arms it, the second does it
+    // Give SWAP vertical slack without extending RELEASE or shrinking the gap.
+    const bool swapHit = x >= PDET_L_X - 8 && x < PDET_L_X + PDET_L_W &&
+                         y >= PDET_BTN_Y - 10 && y < PDET_BTN_Y + PDET_BTN_H + 10;
+    if (swapHit && !pet.isEgg()) {   // SWAP: a first tap arms it, the second does it
       if (!pet.canSwap()) { sfxPlay(SFX_DENY); return; }
       if (!gSwapArmed()) { gSwapArmUntil = millis() + 4000; sfxPlay(SFX_TAP); return; }
       gSwapArmUntil = 0;
@@ -2481,13 +2481,13 @@ void partyTap(int16_t x, int16_t y) {
       partyDetail = 0; boxSwapFrom = 0; partyOpen = false;
       return;
     }
+    // Keep a near miss on the same sheet so a retry cannot hit BOX underneath.
+    if (y >= PDET_BTN_Y - 36 && y < PDET_BTN_Y + PDET_BTN_H + 10 &&
+        !monSheetBtn(x, y, false) && !monSheetBtn(x, y, true)) return;
+    gSwapArmUntil = 0;
     if (monSheetBtn(x, y, true)) {           // BRING BACK
       if (!pet.isEgg() || pet.awaitingStarter()) { sfxPlay(SFX_DENY); return; }
-      uint8_t keepHp = party.hpPct[partyDetail - 1];   // it comes back as hurt as it was banked
-      pet.reviveFrom(party.slots[partyDetail - 1]);
-      pet.hpPct = keepHp;
-      pet.saveNow();
-      party.releaseAt(partyDetail - 1);      // it is alive now, not banked
+      if (!pet.bringBack(partyDetail - 1)) { sfxPlay(SFX_DENY); return; }
       partyDetail = 0;
       boxSwapFrom = 0;
       partyOpen = false;
@@ -2523,10 +2523,13 @@ void partyTap(int16_t x, int16_t y) {
     return;
   }
   // exit button, and the top band, both always work
-  if ((y >= 372 && y <= 416 && x >= 133 && x <= 333) || y < 34) {
+  // Give CLOSE room towards the bezel. Keep LET GO limited to its button.
+  const int pad = partyPick ? 0 : 14;
+  if ((y >= PARTYCLOSE_Y && y < PARTYCLOSE_Y + PARTYCLOSE_H + pad &&
+       x >= PARTYCLOSE_X - pad && x < PARTYCLOSE_X + PARTYCLOSE_W + pad) || y < 34) {
     if (partyPick) {                 // declined the swap: the pet is let go
+      if (!pet.finishChoice(-1)) return;
       partyPick = false;
-      pet.endedKind = CER_NONE;
     }
     partyOpen = false;
     sfxPlay(SFX_TAP);
@@ -2537,7 +2540,7 @@ void partyTap(int16_t x, int16_t y) {
     int cy0 = PARTY_GRID_Y + (i / 2) * (PARTY_CELL_H + 8);
     if (x < cx0 || x > cx0 + PARTY_CELL_W || y < cy0 || y > cy0 + PARTY_CELL_H) continue;
     if (boxSel) {                    // a box creature is waiting for a slot
-      party.swapPartyBox(i, boxSel - 1);
+      if (!party.swapPartyBox(i, boxSel - 1)) { sfxPlay(SFX_DENY); return; }
       boxSel = 0;
       sfxPlay(SFX_MEDAL);
       return;
@@ -2550,12 +2553,13 @@ void partyTap(int16_t x, int16_t y) {
         return;
       }
       if (party.slots[i].empty()) { boxSwapFrom = i + 1; sfxPlay(SFX_TAP); return; }
+      gSwapArmUntil = 0;
       partyDetail = i + 1;
       boxSwapFrom = i + 1;           // armed, in case the box is opened next
       sfxPlay(SFX_TAP);
       return;
     }
-    party.replaceAt(i, pet.endedMon);
+    if (!pet.finishChoice(i)) return;
     snprintf(partyBannerName, sizeof(partyBannerName), "%s",
              pet.endedMon.nick[0] ? pet.endedMon.nick : DEX_TBL[pet.endedMon.dex].name);
     partyBannerUntil = millis() + 3500;
@@ -2629,7 +2633,7 @@ void onSwipe(int dir) {
   }
   if (partyOpen) {
     if (partyDetail) { partyDetail = 0; return; }
-    if (partyPick) { partyPick = false; pet.endedKind = CER_NONE; }
+    if (partyPick) { if (!pet.finishChoice(-1)) return; partyPick = false; }
     partyOpen = false;
     return;
   }
@@ -6166,7 +6170,7 @@ void renderClock() {
 bool clockSliderHit(int16_t x, int16_t y) {
   return clockOpen && (settingsPage == SET_VOLUME || settingsPage == SET_BRIGHT) &&
          y >= VOL_ROW_Y + 20 && y < VOL_ROW_Y + VOL_BTN_H &&
-         x >= VOLS_BAR_X - 16 && x <= VOLS_BAR_X + VOLS_BAR_W + 16;
+         x >= VOLS_MINUS_X + VOL_BTN_W && x < VOLS_PLUS_X;
 }
 
 void saveBright() {
@@ -6218,6 +6222,8 @@ void clockSliderEnd() {   // NVS is written once, on release
 }
 
 void clockTap(int16_t x, int16_t y) {
+  // Tapping the cancel hint at the bezel also backs out without applying the time.
+  if (y >= SET_OK_Y + SET_OK_H + 6 && abs(x - CX) <= 120) { clockOpen = false; return; }
   // OK is on every page; only the time page has something to apply
   if (y >= SET_OK_Y && y <= SET_OK_Y + SET_OK_H && x >= SET_OK_X && x <= SET_OK_X + SET_OK_W) {
     if (settingsPage == SET_TIME) applyClock();
@@ -7321,20 +7327,23 @@ void btlThrowWith(uint8_t kind, uint8_t roll) {
     btlSay("%s", T(S_WILD_FULL));
     return;
   }
-  pet.useBall(kind);
   uint8_t chance = wildCaptureChance(DEX_TBL[btlFoe.dex].rarity, btlFoe.hp, btlFoe.maxHp, WILD_BALL_PCT[kind], pet.walkRank());
+  SaveTransfer capture(roll < chance);
+  if (!capture) { sfxPlay(SFX_DENY); return; }
+  pet.useBall(kind);
   if (roll >= chance) {                         // it costs the turn: the foe acts
     sfxPlay(SFX_DENY);
     btlSay(T(S_WILD_ESCAPED), btlFoe.name);
     btlResolve(0);
     return;
   }
-  bool toTeam = party.add(btlWildMon);
-  if (!toTeam) party.boxAdd(btlWildMon);
+  bool toTeam = !party.isFull();
+  if (!(toTeam ? party.add(btlWildMon) : party.boxAdd(btlWildMon))) return;
   pet.registerCaught(btlWildMon.dex, btlWildMon.shiny);
   btlOver = true;
   btlWon = true;
   btlCommitHp();
+  if (!capture.commit()) return;
   audioMusic(MUS_VICTORY);
   sfxPlay(SFX_MEDAL);
   btlSay(T(S_WILD_CAUGHT), btlFoe.name);
@@ -7530,7 +7539,7 @@ static void btlResolve(uint8_t yourMove) {
     btlTrainGain = 0;
     if (btlWon && btlTrainer >= 0 && !pet.hasBadge(btlRegion, btlTrainer, btlHard)) {
       pet.winBadge(btlRegion, btlTrainer, btlHard);
-      btlNewBadge = true;
+      btlNewBadge = pet.hasBadge(btlRegion, btlTrainer, btlHard);
     }
     // A badge and nothing else made the ladder a one-way checklist. A win now
     // trains the creature that fought for it -- so a leader you can already
@@ -7930,8 +7939,8 @@ static void drawBtlBack() {
 }
 
 static bool btlBackTap(int16_t x, int16_t y) {
-  if (x < BTL_BACK_X || x > BTL_BACK_X + BTL_BACK_W ||
-      y < BTL_BACK_Y || y > BTL_BACK_Y + BTL_BACK_H) return false;
+  if (x < BTL_BACK_X - 10 || x > BTL_BACK_X + BTL_BACK_W + 10 ||
+      y < BTL_BACK_Y || y > BTL_BACK_Y + BTL_BACK_H + 14) return false;
   btlMenu = 0;
   sfxPlay(SFX_TAP);
   return true;
@@ -8411,8 +8420,8 @@ void renderPick() {
 }
 
 void pickTap(int16_t x, int16_t y) {
-  if (y >= PICK_GO_Y && y <= PICK_GO_Y + PICK_BTN_H &&
-      x >= PICK_BACK_X && x <= PICK_BACK_X + PICK_BTN_W) {   // BACK
+  if (y >= PICK_GO_Y - 8 && y <= PICK_GO_Y + PICK_BTN_H + 14 &&
+      x >= PICK_BACK_X - 12 && x <= PICK_BACK_X + PICK_BTN_W) {   // BACK
     sfxPlay(SFX_TAP);
     pickOpen = false;
     if (pickTrainer == PICK_LAN) { lanOpen = true; }
@@ -9102,7 +9111,7 @@ void boxTap(int16_t x, int16_t y) {
     if (monSheetBtn(x, y, true)) {          // TO PARTY
       int free = party.firstFree();
       if (free < 0) { sfxPlay(SFX_DENY); return; }
-      party.swapPartyBox((uint8_t)free, boxDetail - 1);
+      if (!party.swapPartyBox((uint8_t)free, boxDetail - 1)) { sfxPlay(SFX_DENY); return; }
       boxDetail = 0;
       boxSel = 0;
       sfxPlay(SFX_MEDAL);
@@ -9129,7 +9138,7 @@ void boxTap(int16_t x, int16_t y) {
         sfxPlay(SFX_DENY);
         return;
       }
-      party.swapPartyBox(boxSwapFrom - 1, idx);
+      if (!party.swapPartyBox(boxSwapFrom - 1, idx)) { sfxPlay(SFX_DENY); return; }
       boxSwapFrom = 0;
       boxSel = 0;
       sfxPlay(SFX_MEDAL);
@@ -9150,11 +9159,14 @@ void boxTap(int16_t x, int16_t y) {
     sfxPlay(SFX_TAP);
     return;
   }
-  if (abs(y - BOX_NAV_Y) <= 22) {
+  if (abs(y - BOX_NAV_Y) <= 22 && !(y >= BOX_NAV_Y + 14 && abs(x - CX) < 46)) {
     for (uint8_t i = 0; i < 4; i++) {
-      if (abs(x - (CX + BOX_NAV_DX[i])) > 31) continue;
+      // Adjacent arrow centres are 62 px apart. A boundary tap gets one action.
+      const int dx = x - (CX + BOX_NAV_DX[i]);
+      if (dx < -31 || dx >= 31) continue;
       boxPage = (uint8_t)((boxPage + BOX_NAV_STEP[i] + BOX_PAGES) % BOX_PAGES);   // round the ends
       sfxPlay(SFX_TAP);
+      return;
     }
     return;                      // a near miss on this row does not close the box
   }

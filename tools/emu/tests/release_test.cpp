@@ -171,6 +171,36 @@ int main(){
        "and releasing disarms it, so nothing points at a creature that is gone");
   }
 
+  // SWAP is drawn over BOX. Missing high or between actions must not
+  // dismiss the detail sheet and route the retry to the grid underneath.
+  {
+    clearAll();
+    if (pet.sleeping) pet.toggleLight();
+    party.slots[0] = mon(25, 30, "PIKA");
+    partyOpen = true;
+    const int old = pet.speciesId;
+    partyTap(120, 120);
+    partyTap(160, 320);
+    partyTap(258, 360);
+    ck(partyDetail == 1 && !boxOpen && !releaseConfirm, "SWAP near misses keep the sheet open");
+    partyTap(160, 330);
+    ck(partyDetail == 1 && pet.speciesId == old && !boxOpen, "first SWAP tap only arms the action");
+    partyTap(160, 360);
+    ck(!partyOpen && !boxOpen && pet.speciesId == 25 && party.slots[0].dex == old,
+       "SWAP confirms on the second tap and keeps the previous companion");
+    clearAll();
+    partyOpen = true;
+    partyTap(233, 419);
+    ck(!partyOpen, "bottom pixel of CLOSE responds");
+    partyOpen = boxOpen = true;
+    extern uint8_t boxPage;
+    boxPage = 0;
+    boxTap(342, 366);
+    ck(boxPage == 10, "a tap between next and fast-forward moves only once");
+    boxTap(233, 385);
+    ck(!boxOpen && partyOpen, "BACK works just below the box page number");
+  }
+
   // ---- BRING BACK, tapped where a thumb actually lands
   //
   // Never covered before: the party section above hatches a creature, so

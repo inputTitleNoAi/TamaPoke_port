@@ -49,6 +49,12 @@ int main(){
   dimStage = 0;
   clockOpen = true; settingsPage = SET_VOLUME;
 
+  audioSetVolume(40);
+  down(95, BAR_Y); up();
+  ck(audioVolume() == 39, "inside edge of minus does not mute the sound");
+  down(370, BAR_Y); up();
+  ck(audioVolume() == 40, "inside edge of plus does not maximize the sound");
+
   // touching the bar sets the level from where the finger is
   audioSetVolume(10);
   down(BAR_X + BAR_W/2, BAR_Y); up();
@@ -104,6 +110,8 @@ int main(){
   clockTap(PLUS_X + 20, ROW_Y + 20);
   ck(gBright >= 6 && gBright <= 7, "brightness: + steps by 1");
 
+  down(233, 434); up();
+  ck(!clockOpen, "tapping cancel at the bottom closes settings");
   printf("%s\n", bad ? "FAILED" : "all passed");
   return bad ? 1 : 0;
 }

@@ -55,7 +55,7 @@ FLAGS=("${sdk_flags[@]}" -std=c++17 -O1 -w -DCARE_PACE_DEFAULT=0 -I"$EMU" -I"$RO
 if [[ ${TP_BOARD:-} == 216 ]]; then FLAGS+=(-DTP_BOARD_216); fi
 
 # these drive setup()/loop()/render(), so they need the sketch itself
-needs_sketch() { case "$1" in games46_test|hp_test|trip_test|wild_test|stepgoal_test|hardening_test|arena_test|powerloss_test|touch_test|flush_test|joy_test|anim_test|swipe_test|lan_test|console_test|hit_test|starter_test|release_test|volume_test|night_test|cellnames_test) return 0;; *) return 1;; esac; }
+needs_sketch() { case "$1" in jolteon_test|games46_test|hp_test|trip_test|wild_test|stepgoal_test|hardening_test|arena_test|powerloss_test|touch_test|flush_test|joy_test|anim_test|swipe_test|lan_test|console_test|hit_test|starter_test|release_test|volume_test|night_test|cellnames_test) return 0;; *) return 1;; esac; }
 
 # and these are standalone: gbsynth.cpp has no Arduino dependency at all, which
 # is the point of it -- linking the game core in would only demand stubs for
@@ -75,6 +75,12 @@ for src in "$HERE"/*_test.cpp; do
   needs_host "$name" && extra=("$EMU/host_impl.cpp" "$EMU/font.cpp")
   srcs=("${CORE[@]}")
   standalone "$name" && srcs=("$ROOT/gbsynth.cpp" "$ROOT/cry.cpp")
+  # Exercise the actual flash-file branch with a failing filesystem. Keep
+  # this object separate from the emulator's normal in-memory party store.
+  if [[ "$name" == flashbox_test ]]; then
+    g++ "${FLAGS[@]}" -DARDUINO_ARCH_ESP32 -I"$HERE/flash" -c "$ROOT/party.cpp" -o "$OUT/flashparty.o"
+    srcs=("$ROOT/save.cpp")
+  fi
   # Compile each shared source once per run with the selected board flags.
   objects=()
   for unit in "${srcs[@]}" "${extra[@]}"; do
@@ -82,6 +88,7 @@ for src in "$HERE"/*_test.cpp; do
     if [[ ! -f "$obj" ]]; then g++ "${FLAGS[@]}" -c "$unit" -o "$obj"; fi
     objects+=("$obj")
   done
+  if [[ "$name" == flashbox_test ]]; then objects+=("$OUT/flashparty.o"); fi
   # every test starts from a clean NVS so one cannot leak state into the next
   rm -f "$OUT/tamapoke.nvs"
   if ! g++ "${FLAGS[@]}" -o "$OUT/$name" "$src" "${objects[@]}" 2>"$OUT/$name.log"; then

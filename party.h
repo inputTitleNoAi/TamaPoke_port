@@ -52,7 +52,10 @@ struct __attribute__((packed)) PartyExt {
 #define BOX_BLOB_MAX (BOX_HDR + BOX_SLOTS * BOX_REC)
 size_t boxStoreRead(uint8_t *out, size_t cap);              // 0 if there is none
 bool boxStoreWrite(const uint8_t *data, size_t n);
-void boxStoreClear();
+bool boxStoreClear();
+bool boxStoreReadable();
+bool undoWrite(const uint8_t *data, size_t n);
+size_t undoRead(uint8_t *data, size_t cap);
 
 class Party {
 public:
@@ -70,22 +73,22 @@ public:
   bool anyHurt() const;          // anyone in the team or the box below full health
   void healAll();                // everyone back to full: the Pokemon Center
 
-  void begin();                 // load from NVS
+  bool begin();                 // load from NVS
   uint8_t count() const;
   bool isFull() const { return count() >= PARTY_SLOTS; }
   int firstFree() const;        // index of the first empty slot, -1 if full
   bool add(const PartyMon &m);  // into the first free slot; false if full
   void replaceAt(uint8_t i, const PartyMon &m);
   void releaseAt(uint8_t i);    // free a slot again
-  void save();
+  bool save();
   uint16_t boxCount() const;
   int boxFirstFree() const;
   bool boxAdd(const PartyMon &m);     // into the first free box slot
   void boxReleaseAt(uint16_t i);
-  void boxSave();
+  bool boxSave();
   // Swaps a party slot with a box slot. Either may be empty, so this doubles as
   // deposit and withdraw rather than needing three separate operations.
-  void swapPartyBox(uint8_t partyIdx, uint16_t boxIdx);
+  bool swapPartyBox(uint8_t partyIdx, uint16_t boxIdx);
 
   // combat stats of a party member, same formula as the live pet's
   uint16_t atkOf(const PartyMon &m) const;
@@ -96,7 +99,7 @@ public:
   uint16_t spdOf(const PartyMon &m) const;
 
 private:
-  void boxLoad();
+  bool boxLoad();
   bool boxStore() const;
   Preferences prefs;
 };

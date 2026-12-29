@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <string.h>
+#include <stdlib.h>
 
 // Every key the firmware persists. Adding one here is the whole job of adding
 // it to the backup; save_test fails if a key exists in NVS and not in this list.
@@ -98,6 +99,11 @@ const SaveField SAVE_FIELDS[] = {
   // one-a-day mode
   { "ddn", SK_STR }, { "ddm", SK_STR },     // the boot-screen dedication
   { "gmod", SK_U8 }, { "dlen", SK_U8 }, { "dday", SK_U32 }, { "devo", SK_U8 }, { "lvlb", SK_U16 },
+  { "handoff", SK_BYTES }, { "svGen", SK_U32 },
+  { "svTxn", SK_BOOL },
+#ifndef ARDUINO_ARCH_ESP32
+  { "svUndo", SK_BYTES },
+#endif
   // this board's own bookkeeping: listed so the table stays complete, but never
   // carried in a backup (see isLocalKey)
   { SAVE_CUT_KEY, SK_BOOL }, { SAVE_RECOVERED_KEY, SK_U16 },
@@ -107,7 +113,7 @@ const uint16_t SAVE_FIELD_COUNT = sizeof(SAVE_FIELDS) / sizeof(SAVE_FIELDS[0]);
 #define MAX_VAL 768        // the largest NVS value; the box (BOX_KEY) has its own limit
 
 static bool isLocalKey(const char *k) {
-  return !strcmp(k, SAVE_CUT_KEY) || !strcmp(k, SAVE_RECOVERED_KEY);
+  return !strcmp(k, "svTxn") || !strcmp(k, "svUndo") || !strcmp(k, SAVE_CUT_KEY) || !strcmp(k, SAVE_RECOVERED_KEY);
 }
 
 static uint16_t crc16(const uint8_t *p, size_t n) {
@@ -142,8 +148,7 @@ static int readField(Preferences &p, const SaveField &f, uint8_t *val) {
     case SK_U32: { uint32_t v = p.getUInt(f.key, 0); memcpy(val, &v, 4); return 4; }
     case SK_BYTES: {
       size_t n = p.getBytesLength(f.key);
-      if (n > MAX_VAL) return -1;
-      p.getBytes(f.key, val, n);
+      if (n > MAX_VAL || (n && p.getBytes(f.key, val, n) != n)) return -2;
       return (int)n;
     }
     case SK_STR: {
@@ -188,7 +193,7 @@ size_t saveExportSize() {
 size_t saveExport(uint8_t *out, size_t cap) {
   if (cap < SAVE_HDR + 2) return 0;
   Preferences p;
-  p.begin("tamapoke", true);
+  if (!p.begin("tamapoke", true)) return 0;
   size_t at = SAVE_HDR;
   uint16_t count = 0;
   uint8_t val[MAX_VAL];
@@ -201,9 +206,10 @@ size_t saveExport(uint8_t *out, size_t cap) {
       big = (uint8_t *)malloc(BOX_BLOB_MAX);
       if (!big) { p.end(); return 0; }   // a backup without the box would be a lie
       n = (int)boxStoreRead(big, BOX_BLOB_MAX);
-      if (!n) { free(big); continue; }
+      if (!n) { free(big); if (!boxStoreReadable()) return 0; continue; }
     } else {
       n = readField(p, f, val);
+      if (n == -2) return 0;
     }
     if (n < 0) continue;             // absent: nothing to back up
     size_t klen = strlen(f.key);
@@ -320,8 +326,7 @@ bool saveImport(const uint8_t *in, size_t n, bool *noSpace, int32_t room) {
   // Nothing is cleared first, because a cut just after a clear would be an empty
   // board with no flag left to say so; what the blob lacks is removed at the end.
   Preferences p;
-  p.begin("tamapoke", false);
-  p.putBool(SAVE_CUT_KEY, true);
+  if (!p.begin("tamapoke", false) || !p.putBool(SAVE_CUT_KEY, true)) return false;
   // The box first: if it cannot be written, nothing else has changed yet. A backup from before the big
   // box has none, and brings its 18 slots in "box", which Party::begin() moves over.
   uint16_t boxLen = 0;
@@ -329,7 +334,7 @@ bool saveImport(const uint8_t *in, size_t n, bool *noSpace, int32_t room) {
   if (boxv && boxLen) {
     if (!boxStoreWrite(boxv, boxLen)) { p.putBool(SAVE_CUT_KEY, false); p.end(); return false; }
   } else {
-    boxStoreClear();
+    if (!boxStoreClear()) return false;
   }
   uint16_t failed = 0;
   size_t at = SAVE_HDR;
@@ -350,9 +355,9 @@ bool saveImport(const uint8_t *in, size_t n, bool *noSpace, int32_t room) {
     const SaveField &f = SAVE_FIELDS[i];
     if (isLocalKey(f.key) || isBoxKey(f.key) || !p.isKey(f.key)) continue;
     uint16_t vlen = 0;
-    if (!blobFind(in, n, f.key, &vlen) || (f.kind == SK_BYTES && !vlen)) p.remove(f.key);
+    if ((!blobFind(in, n, f.key, &vlen) || (f.kind == SK_BYTES && !vlen)) && !p.remove(f.key)) failed++;
   }
-  p.putBool(SAVE_CUT_KEY, false);
+  if (!failed && !p.putBool(SAVE_CUT_KEY, false)) failed++;
   p.end();
   if (failed && noSpace) *noSpace = true;
   return !failed;
@@ -414,6 +419,7 @@ bool saveCopyRestore(const uint8_t *a, size_t an, const uint8_t *b, size_t bn) {
 
   Preferences p;
   p.begin("tamapoke", true);
+  uint32_t generation = p.getUInt("svGen", 0);
   uint32_t liveSeen = p.getUInt("seen", 0);
   uint16_t rescues = p.getUShort(SAVE_RECOVERED_KEY, 0);
   p.end();
@@ -423,10 +429,72 @@ bool saveCopyRestore(const uint8_t *a, size_t an, const uint8_t *b, size_t bn) {
   if (v && vlen == 4) memcpy(&copySeen, v, 4);
   if (liveSeen && copySeen + SAVE_COPY_MAX_AGE < liveSeen) return false;
 
+  // An older automatic copy may predate a completed swap or gym win.
+  uint32_t savedGeneration = 0;
+  v = blobFind(blob, n, "svGen", &vlen);
+  if (v && vlen == 4) memcpy(&savedGeneration, v, 4);
+  if (savedGeneration != generation) return false;
   if (!saveImport(blob, n)) return false;
   Preferences w2;
   w2.begin("tamapoke", false);
   w2.putUShort(SAVE_RECOVERED_KEY, (uint16_t)(rescues + 1));
   w2.end();
   return true;
+}
+
+// One writer (the game loop). Nested operations join the outer transfer.
+// The marker lives in NVS, separate from both ordinary saves and SD copies.
+static bool activeTransfer = false, writeError = false;
+bool saveTransferActive() { return activeTransfer; }
+void saveWriteFailed() { if (activeTransfer) writeError = true; }
+
+bool saveRecoverTransfer() {
+  activeTransfer = writeError = false;
+  Preferences p;
+  if (!p.begin("tamapoke", false)) return false;
+  if (!p.getBool("svTxn", false)) return true;
+  uint8_t *buf = (uint8_t *)malloc(SAVE_MAX_BYTES);
+  if (!buf) return false;
+  size_t n = undoRead(buf, SAVE_MAX_BYTES);
+  // saveImport validates the snapshot. Never clear svTxn on a partial
+  // rollback: if power fails during recovery we must retry on the next boot.
+  bool ok = n && saveImport(buf, n) && p.putBool("svTxn", false);
+  free(buf);
+  return ok;
+}
+
+SaveTransfer::SaveTransfer(bool enabled) : owner(false), started(false) {
+  if (!enabled || activeTransfer) { started = !writeError; return; }
+  Preferences p;
+  if (!p.begin("tamapoke", false) || p.getBool("svTxn", false) ||
+      p.getBool(SAVE_CUT_KEY, false)) return;
+  uint8_t *buf = (uint8_t *)malloc(SAVE_MAX_BYTES);
+  if (!buf) return;
+  size_t n = saveExport(buf, SAVE_MAX_BYTES);
+  bool ok = n && undoWrite(buf, n);
+  free(buf);
+  if (!ok || !p.putBool("svTxn", true)) return;
+  writeError = false;
+  started = owner = activeTransfer = true;
+}
+
+bool SaveTransfer::commit() {
+  if (!started || writeError) return false;
+  if (!owner) return true;
+  Preferences p;
+  if (!p.begin("tamapoke", false) || p.getBool(SAVE_CUT_KEY, false) ||
+      !p.putUInt("svGen", p.getUInt("svGen", 0) + 1) ||
+      !p.putBool("svTxn", false)) return false;
+  owner = activeTransfer = false;
+  return true;
+}
+
+SaveTransfer::~SaveTransfer() {
+  if (!owner) return;
+  // Never continue playing or take an SD backup of a half-written transfer.
+  writeError = true;
+#ifdef ARDUINO_ARCH_ESP32
+  Serial.println("Incomplete save transfer; restarting for rollback");
+  ESP.restart();
+#endif
 }

@@ -17,6 +17,7 @@ inline void sweepTimer(uint32_t &t, uint32_t now) { if (t && (int32_t)(t - now) 
 #include "dex.h"
 #include "trainers.h"   // GYM_REGIONS sizes the badge masks
 #include "party.h"
+#include "save.h"
 #include "mega.h"
 #include "mine.h"
 #include "fruit.h"
@@ -492,6 +493,31 @@ uint8_t nextAvailableRegion(uint8_t from);
 // next reboot rolled the game back -- badges won that session vanished. A copy
 // gets an unopened store and a cleared `opened`, so it can read and never write.
 struct PetPrefs : Preferences {
+  // Preferences reports individual write failures via the return value.
+  // Stop on the first failure so an incomplete save never clears its flag.
+  bool failed = false;
+  template<class T> size_t checked(T n) {
+    if (!n) { failed = true; saveWriteFailed(); }
+    return n;
+  }
+  size_t putBool(const char *k, bool v) { return failed ? 0 : checked(Preferences::putBool(k,v)); }
+  size_t putChar(const char *k, int8_t v) { return failed ? 0 : checked(Preferences::putChar(k,v)); }
+  size_t putUChar(const char *k, uint8_t v) { return failed ? 0 : checked(Preferences::putUChar(k,v)); }
+  size_t putShort(const char *k, int16_t v) { return failed ? 0 : checked(Preferences::putShort(k,v)); }
+  size_t putUShort(const char *k, uint16_t v) { return failed ? 0 : checked(Preferences::putUShort(k,v)); }
+  size_t putUInt(const char *k, uint32_t v) { return failed ? 0 : checked(Preferences::putUInt(k,v)); }
+  size_t putBytes(const char *k, const void *b, size_t n) {
+    return failed ? 0 : checked(Preferences::putBytes(k,b,n) == n ? n : 0);
+  }
+  size_t putString(const char *k, const char *s) {
+    if (failed) return 0;
+    size_t n = Preferences::putString(k,s);
+    if (*s) return checked(n);
+    char old[64] = {};
+    Preferences::getString(k, old, sizeof(old));
+    if (*old) checked(0);
+    return n;
+  }
   PetPrefs() {}
   PetPrefs(const PetPrefs &) : Preferences() {}
   PetPrefs &operator=(const PetPrefs &) { return *this; }
@@ -996,6 +1022,9 @@ public:
   // level() working untouched rather than needing a second source of truth.
   bool frozen = false;
   void reviveFrom(const PartyMon &m);
+  bool bringBack(uint8_t slot);
+  bool finishChoice(int slot);
+  bool advanceAndBank(uint32_t now, bool allowDaily);
   // Swapping the companion with a party member, no egg needed: the live one is banked WITH its raising
   // state (PartyExt) in the same slot and the chosen one comes out growing (a banked one with no state
   // comes out at its level with its needs topped up). False when it cannot: a ceremony, away at work,
@@ -1096,6 +1125,8 @@ public:
     if (rg >= GYM_REGIONS) return;
     uint16_t bit = (uint16_t)1 << i;
     bool isNew = !hasBadge(rg, i, hard);
+    SaveTransfer tx(isNew && opened);
+    if (!tx) return;
     if (isNew && !hard) {                          // a first easy win spends the walk, and starts the week
       gymSteps = 0;
       gymLastWinDay = today();
@@ -1105,6 +1136,7 @@ public:
     else badgesX[rg - 1] |= bit;
     if (isNew) earnCoins(COIN_BADGE, false);   // a rematch pays nothing
     save();
+    tx.commit();
   }
   uint8_t badgeCountIn(uint8_t rg, bool hard) const {
     uint16_t v = badgeMask(rg, hard);

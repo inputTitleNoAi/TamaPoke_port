@@ -65,6 +65,22 @@ size_t saveExportSize();
 // The way back is a safety copy on the SD card: the same checksummed blob as a
 // backup, in two files written in turn, so a cut while writing one leaves the
 // other whole. A copy file is a 4-byte sequence number and then the blob.
+// Transfers span NVS and the flash box. A verified pre-transfer snapshot
+// remains authoritative until the final commit marker is durable.
+bool saveRecoverTransfer();
+bool saveTransferActive();
+void saveWriteFailed();
+class SaveTransfer {
+  bool owner, started;
+public:
+  explicit SaveTransfer(bool enabled = true);
+  ~SaveTransfer();
+  SaveTransfer(const SaveTransfer &) = delete;
+  SaveTransfer &operator=(const SaveTransfer &) = delete;
+  explicit operator bool() const { return started; }
+  bool commit();
+};
+
 #define SAVE_CUT_KEY "svW"         // the flag: a save or restore is under way
 #define SAVE_RECOVERED_KEY "svR"   // how many times a copy has rescued this board
 #define SAVE_COPY_HDR 4

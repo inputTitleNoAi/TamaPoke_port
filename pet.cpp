@@ -64,7 +64,21 @@ void Pet::begin() {
   } else {
     load();
   }
+  endedKind = CER_NONE;
+  if (prefs.isKey("handoff") && prefs.getBytes("handoff", &endedMon, sizeof(endedMon)) == sizeof(endedMon))
+    endedKind = CER_FAREWELL;
   lastTick = millis();
+}
+
+bool Pet::finishChoice(int slot) {
+  SaveTransfer tx;
+  if (!tx) return false;
+  if (slot >= 0) party.replaceAt(slot, endedMon);
+  if (prefs.isKey("handoff") && !prefs.remove("handoff")) return false;
+  if (!tx.commit()) return false;
+  endedKind = CER_NONE;
+  endedToBox = false;
+  return true;
 }
 
 void Pet::newEgg() {
@@ -197,9 +211,37 @@ void Pet::syncClock(uint32_t nowEpoch) {
   save();
 }
 
+// Keep the new egg and the departing companion in the same transfer.
+// Only create a flash snapshot on a real transition, never per frame.
+bool Pet::advanceAndBank(uint32_t now, bool allowDaily) {
+  if (endedKind != CER_NONE) return false;  // resume a pending full-box choice
+  bool leaving = ceremony != CER_NONE && timeUp(now, ceremonyUntil);
+  bool morning = allowDaily && daily() && lastSeenEpoch && dailyDay && !starterPick &&
+                 ceremony == CER_NONE && endedKind == CER_NONE &&
+                 dailyIndex(lastSeenEpoch) >= dailyDay &&
+                 !dailyInCycle(lastSeenEpoch, dailyDay, dailyCycle);
+  SaveTransfer tx(leaving || morning);
+  if (!tx) return false;
+  update(now);
+  if (allowDaily && !leaving) dailyStep();
+  if (endedKind == CER_NONE) { tx.commit(); return false; }
+  bool toBox = endedToBox || party.isFull();
+  if (toBox && party.boxFirstFree() < 0) {
+    // The full-box choice must survive a reboot too.
+    prefs.putBytes("handoff", &endedMon, sizeof(endedMon));
+    tx.commit();
+    return false;
+  }
+  bool stored = toBox ? party.boxAdd(endedMon) : party.add(endedMon);
+  if (!stored || !tx.commit()) return false;
+  endedKind = CER_NONE;
+  endedToBox = false;
+  return true;
+}
+
 void Pet::update(uint32_t nowMs) {
   // end of ceremony: the creature leaves and a new egg remains
-  if (ceremony != CER_NONE && timeUp(millis(), ceremonyUntil)) {
+  if (ceremony != CER_NONE && timeUp(nowMs, ceremonyUntil)) {
     snapshotForParty();  // hand it over BEFORE newEgg() erases everything
     newEgg();
     return;
@@ -405,6 +447,8 @@ void Pet::restoreFrom(const PartyMon &m, const PartyExt &x, uint8_t hp) {
 
 bool Pet::swapWith(uint8_t slot) {
   if (slot >= PARTY_SLOTS || party.slots[slot].empty() || !canSwap()) return false;
+  SaveTransfer tx;
+  if (!tx) return false;
   PartyMon out = PartyMon();
   out.dex = speciesId; out.level = level(); out.medals = medals;
   out.ivAtk = ivAtk; out.ivDef = ivDef; out.ivSpe = ivSpe; out.ivHp = ivHp;
@@ -419,10 +463,21 @@ bool Pet::swapWith(uint8_t slot) {
   uint8_t inHp = party.hpPct[slot];
   party.slots[slot] = out; party.ext[slot] = ox; party.hpPct[slot] = outHp;
   restoreFrom(in, ix, inHp);
-  party.save();                                   // both halves land together
+  if (!party.save() || !tx.commit()) return false;
   sfxPlay(SFX_EVOLVE);
   evolveUntil = millis() + EVOLVE_ANIM_MS;
   return true;
+}
+
+bool Pet::bringBack(uint8_t slot) {
+  if (!isEgg() || awaitingStarter() || slot >= PARTY_SLOTS || party.slots[slot].empty()) return false;
+  SaveTransfer tx;
+  if (!tx) return false;
+  reviveFrom(party.slots[slot]);
+  hpPct = party.hpPct[slot];
+  save();
+  party.releaseAt(slot);
+  return tx.commit();
 }
 
 void Pet::setGameMode(uint8_t m) {
@@ -1388,6 +1443,8 @@ void Pet::release() {
 }
 
 void Pet::hatch() {
+  SaveTransfer tx(opened);
+  if (!tx) return;
   speciesId = eggTarget;
   hpPct = 100;                   // a new one starts well
   bornDay = today();             // its birthday: a party every month from now
@@ -1421,6 +1478,7 @@ void Pet::hatch() {
   checkMedals();     // in case it is born already in final form (legendary)
   sfxPlay(SFX_HATCH);
   save();
+  tx.commit();
 }
 
 // are the conditions for evolving met? Each mistake delays
@@ -3623,6 +3681,7 @@ void Pet::save() {
   if (!opened) return;
   ticksSinceSave = 0;
   pendingSave = false;
+  prefs.failed = false;
   prefs.putBool(SAVE_CUT_KEY, true);       // down again at the end: a cut in between shows at boot
   prefs.putUChar("full", fullness);
   prefs.putUChar("joy", joy);
@@ -3849,6 +3908,7 @@ void Pet::save() {
   prefs.putChar("acN", accOn[1]);
   prefs.putChar("acB", accOn[2]);
   prefs.putBool(SAVE_CUT_KEY, false);
+  if (prefs.failed) { pendingSave = true; return; }
   savesDone++;
 }
 
