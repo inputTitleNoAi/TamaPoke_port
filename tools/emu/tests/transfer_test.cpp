@@ -101,6 +101,11 @@ static void jolteon(bool menu, bool fossil) {
     if (live.speciesId != hatched || !party.swapPartyBox(0,0) || !live.swapWith(0) ||
         live.speciesId != 135 || live.level() != level || party.slots[0].dex != hatched ||
         party.box[0].dex != 355) { ++failures; break; }
+    if (live.wantFarewellButton() || live.canRetireNow() || live.canFarewellNow()) ++failures;
+    live.startRetire();
+    live.startFarewell();
+    live.release();
+    if (live.ceremony != CER_NONE || live.retireIsEarly()) ++failures;
     // A second SWAP during the animation must not change anything.
     if (live.swapWith(0)) ++failures;
     g_ms += EVOLVE_ANIM_MS;

@@ -136,6 +136,33 @@ int main(){
     ck(p.evoPenalty() == 0, "and paid off by raising the next one properly");
   }
 
+  // Age is a threshold, not an identity. Two fully grown individuals
+  // of the same species must each get their own farewell.
+  for (int16_t species : {6, 135, 429}) {
+    nvs().clear();
+    party.begin();
+    Pet p; p.begin();
+    p.dbgHatchAs(species, false);
+    p.ageMinutes = FAREWELL_AGE_MIN - 1;
+    ck(!p.canFarewellNow(), "one minute before three days is too early");
+    ++p.ageMinutes;
+    ck(p.wantFarewellButton(), "exactly 72 hours is enough");
+    p.declineFarewell();
+    p.ageMinutes += 1440;
+    ck(p.wantFarewellButton(), "staying together does not spend the farewell");
+    uint16_t awards = p.medals;
+    p.startFarewell();
+    gNow += CEREMONY_MS + 1;
+    ck(p.advanceAndBank(gNow, true) && p.isEgg(), "the first farewell gives one egg");
+    p.dbgHatchAs(species, false);
+    p.ageMinutes = FAREWELL_AGE_MIN + 1;
+    ck(p.canFarewellNow(), "another individual of the same species is eligible at 72h01");
+    ck(p.swapWith(0) && !p.canFarewellNow() && !p.canRetireNow() && p.medals == awards,
+       "the returning individual keeps its medals and cannot claim a second egg");
+    gNow += EVOLVE_ANIM_MS + 1;
+    ck(p.swapWith(0) && p.canFarewellNow(), "the other individual is still eligible after a swap");
+  }
+
   // --- what cannot be retired
   {
     Pet p; Party q; p.begin(); q.begin();

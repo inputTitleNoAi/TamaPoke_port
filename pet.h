@@ -576,6 +576,12 @@ public:
   char nick[12] = "";    // nickname (empty = species name)
   // medals: the individual's + running total across all raisings
   uint16_t medals = 0, totalMedals = 0;
+  bool farewellUsed = false;
+  uint16_t storedMedals() const { return medals | (farewellUsed ? FAREWELL_USED : 0); }
+  void loadMedals(uint16_t word) {
+    farewellUsed = (word & FAREWELL_USED) != 0;
+    medals = word & ~FAREWELL_USED;
+  }
   uint16_t newMedal = 0;   // just earned, to celebrate
   uint16_t lastMilestone = 0;  // streak milestone already celebrated
   uint16_t gameHi = 0;     // minigame record (the player's)
@@ -1235,7 +1241,7 @@ public:
   }
   bool canEvolveNow() const;  // evolution conditions met (ready)
   void evolve();              // triggers the transformation (called by a user tap)
-  bool canFarewellNow() const;  // final form + 7 days: ready to say goodbye (button)
+  bool canFarewellNow() const;  // final form + 3 days, once per individual
   // Total neglect RIGHT NOW. THE single answer: tick() counts against it and
   // canRunawayNow() re-checks it, because neglectTicks is frozen (neither
   // counted nor cleared) while asleep and so can outlive the state that

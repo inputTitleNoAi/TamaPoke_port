@@ -2161,7 +2161,7 @@ void handlePoint216(bool pressed, int16_t x, int16_t y, uint32_t sampleMs) {
     // One question with one answer, so a new screen cannot be forgotten.
     if (!holdFired && !swallowGesture && uiCurrentScreen() == SCR_MAIN && millis() - tStart > 3000 &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && inPetZone(tX0, tY0) &&
-        !pet.isEgg() && !confirmUntil && !pet.ceremony) {
+        !pet.isEgg() && !pet.farewellUsed && !confirmUntil && !pet.ceremony) {
       confirmUntil = millis() + 10000;
       holdFired = true;
     }

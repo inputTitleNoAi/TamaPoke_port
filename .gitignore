@@ -40,3 +40,6 @@ tamapoke.nvs.*
 tools/_*.svg
 backups/
 tools/cache/
+
+# Local development tasks
+/tasks/

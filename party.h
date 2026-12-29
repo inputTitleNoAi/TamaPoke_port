@@ -16,12 +16,17 @@
 #define BOX_LEGACY_SLOTS 18
 #define MOVE_SLOTS 4    // the same four every trainer gets in the real games
 
+// Only bits 0..7 of the persisted medal word are awards. Reserve bit 15
+// for the individual farewell so old saves keep their exact record sizes.
+// An unmarked legacy record has no reliable history of previous farewells.
+constexpr uint16_t FAREWELL_USED = 0x8000;
+
 // A retired pet. Its level is frozen at the moment it joined; it does not keep
 // ageing, and nothing about it can be trained any further.
 struct PartyMon {
   int16_t dex = 0;      // Pokedex number, 0 = empty slot
   uint16_t level = 1;   // frozen at the moment it was banked
-  uint16_t medals = 0;  // what it earned in life
+  uint16_t medals = 0;  // awards and the FAREWELL_USED flag
   uint8_t ivAtk = 0, ivDef = 0, ivSpe = 0, ivHp = 0;
   uint8_t trAtk = 0, trDef = 0, trSpe = 0;
   uint8_t shiny = 0;

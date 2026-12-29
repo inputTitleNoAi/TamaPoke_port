@@ -82,6 +82,7 @@ bool Pet::finishChoice(int slot) {
 }
 
 void Pet::newEgg() {
+  farewellUsed = false;
   megaUntil = 0; megaDex = 0;
   lvlBonus = 0;
   ceremony = CER_NONE;
@@ -372,7 +373,7 @@ void Pet::tick() {
     neglectTicks = 0;  // a single care saves it
   }
 
-  // full cycle (final form + 7 days): the farewell does NOT fire by itself; it becomes
+  // full cycle (final form + 3 days): the farewell does NOT fire by itself; it becomes
   // ready (canFarewellNow) and the user triggers it with the button, so they see it
 
   // periodic autosave: do NOT write to flash here (runs inside the loop,
@@ -403,7 +404,7 @@ void Pet::reviveFrom(const PartyMon &m) {
   ageMinutes = (uint32_t)(m.level ? m.level - 1 : 0) * MINUTES_PER_LEVEL;
   lastLearnLevel = level();     // do not replay every gate it already passed
   learnQCount = 0;
-  medals = m.medals;
+  loadMedals(m.medals);
   careMistakes = 0;
   mistakeCooldown = 0;
   sleeping = false;
@@ -450,7 +451,7 @@ bool Pet::swapWith(uint8_t slot) {
   SaveTransfer tx;
   if (!tx) return false;
   PartyMon out = PartyMon();
-  out.dex = speciesId; out.level = level(); out.medals = medals;
+  out.dex = speciesId; out.level = level(); out.medals = storedMedals();
   out.ivAtk = ivAtk; out.ivDef = ivDef; out.ivSpe = ivSpe; out.ivHp = ivHp;
   out.trAtk = trAtk; out.trDef = trDef; out.trSpe = trSpe;
   out.shiny = shiny ? 1 : 0;
@@ -555,7 +556,11 @@ void Pet::snapshotForParty() {
   endedMon = PartyMon();
   endedMon.dex = speciesId;
   endedMon.level = level();
-  endedMon.medals = medals;
+  // Mark the outgoing individual only when the earned ceremony finishes.
+  // advanceAndBank commits this record together with the egg. Scheduled
+  // daily changes and neutral releases do not use the classic reward.
+  endedMon.medals = storedMedals();
+  if (ceremony == CER_FAREWELL && !daily()) endedMon.medals |= FAREWELL_USED;
   endedMon.ivAtk = ivAtk;
   endedMon.ivDef = ivDef;
   endedMon.ivSpe = ivSpe;
@@ -1361,9 +1366,10 @@ uint16_t Pet::registeredCount() const {
   return n;
 }
 
-// final form that has completed its cycle (7 days): ready to say goodbye. The
+// final form that has completed its cycle (3 days): ready to say goodbye. The
 // farewell is triggered by the user with the button (it does not fire by itself, so they see it)
 bool Pet::canFarewellNow() const {
+  if (farewellUsed) return false;
   if (daily()) return false;    // one a day says goodbye by itself, at 8:00
   if (frozen) return false;     // a companion cannot be lost; that is the point
   return !isEgg() && !sleeping && ceremony == CER_NONE &&
@@ -1387,6 +1393,7 @@ bool Pet::canRunawayNow() const {
 }
 
 bool Pet::canRetireNow() const {
+  if (farewellUsed) return false;
   if (frozen) return false;     // a companion is never given up
   return !isEgg() && !sleeping && ceremony == CER_NONE && !starterPick;
 }
@@ -1414,7 +1421,7 @@ void Pet::startRetire() {
 }
 
 void Pet::startFarewell() {
-  if (isEgg() || ceremony != CER_NONE) return;
+  if (farewellUsed || isEgg() || ceremony != CER_NONE) return;
   lastEnd = CER_FAREWELL;
   ceremony = CER_FAREWELL;
   ceremonyUntil = millis() + CEREMONY_MS;
@@ -1433,7 +1440,7 @@ void Pet::startRunaway() {
 }
 
 void Pet::release() {
-  if (isEgg() || ceremony != CER_NONE) return;
+  if (farewellUsed || isEgg() || ceremony != CER_NONE) return;
   lastEnd = CER_RELEASE;
   ceremony = CER_RELEASE;
   ceremonyUntil = millis() + CEREMONY_MS;
@@ -1466,6 +1473,7 @@ void Pet::hatch() {
   bond = 0;          // bond, medals and name belong to the individual
   bondToday = 0;
   medals = 0;
+  farewellUsed = false;
   newMedal = 0;
   nick[0] = 0;
   registerSpecies(speciesId);  // raised = registered in the pokedex
@@ -3755,7 +3763,7 @@ void Pet::save() {
   prefs.putUChar("tpc", tripCoins);
   prefs.putUInt("sday", stepDay);
   prefs.putUChar("bond", bond);
-  prefs.putUShort("medal", medals);
+  prefs.putUShort("medal", storedMedals());
   prefs.putUShort("tmedal", totalMedals);
   prefs.putUShort("mstone", lastMilestone);
   prefs.putUShort("ghi", gameHi);
@@ -4003,7 +4011,7 @@ void Pet::load() {
   }
   stepDay = prefs.getUInt("sday", 0);
   bond = prefs.getUChar("bond", 0);
-  medals = prefs.getUShort("medal", 0);
+  loadMedals(prefs.getUShort("medal", 0));
   totalMedals = prefs.getUShort("tmedal", 0);
   lastMilestone = prefs.getUShort("mstone", 0);
   gameHi = prefs.getUShort("ghi", 0);

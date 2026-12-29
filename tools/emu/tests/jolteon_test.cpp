@@ -58,6 +58,11 @@ int main() {
     onTap(160,360); onTap(160,360);  // SWAP
     assert(!partyOpen && pet.speciesId==135 && party.slots[0].dex==564);
     emuSetMillis(millis()+EVOLVE_ANIM_MS+1);
+    assert(!pet.wantFarewellButton() && !pet.canRetireNow());
+    onTap(233,202);   // a tap where the farewell prompt used to be
+    assert(!choiceKind && pet.ceremony == CER_NONE && !pet.isEgg());
+    Pet reloaded; reloaded.begin();
+    assert(reloaded.speciesId == 135 && !reloaded.canFarewellNow());
     partyOpen=true;
     onTap(130,120); onTap(160,360); onTap(160,360);
     assert(!partyOpen && pet.speciesId==564);
@@ -70,5 +75,5 @@ int main() {
     assert(party.slots[0].dex==355 && party.box[0].dex==135 && party.box[0].level==100);
     emuSetMillis(millis()+EVOLVE_ANIM_MS+1);
   }
-  puts("PASS  20 rapid sequences via the actual BOX and SWAP buttons, with reloads");
+  puts("PASS  20 BOX/SWAP sequences with reloads and no second farewell");
 }
